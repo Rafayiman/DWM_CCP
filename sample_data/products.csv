@@ -1,0 +1,6 @@
+product_id,name,category,unit_price
+PROD001,Product 1,Hardware,10.0
+PROD002,Product 2,Hardware,20.0
+PROD003,Product 3,Hardware,30.0
+PROD004,Product 4,Hardware,40.0
+PROD005,Product 5,Hardware,50.0
