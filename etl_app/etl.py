@@ -1,13 +1,44 @@
 import os
 import yaml
 import pandas as pd
-import requests
 from sqlalchemy import create_engine, text
 import logging
+import time
+from typing import Dict, List, Any, Optional, Protocol
+from enum import Enum
+from dataclasses import dataclass
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Data source types
+class DataSourceType(Enum):
+    CSV = "csv"
+    API_BULK = "api_bulk"
+    API_INDIVIDUAL = "api_individual"
+
+# Data result structure
+@dataclass
+class ETLResult:
+    success: bool
+    records_processed: Dict[str, int]  # table_name -> count
+    records_skipped: Dict[str, int]    # table_name -> count (duplicates)
+    duration_seconds: float
+    errors: List[str] = None
+
+# Data source interface
+class DataSource(Protocol):
+    def extract_data(self) -> Dict[str, List[Dict[str, Any]]]:
+        """Extract data and return dict with table_name -> list of records"""
+        ...
+    
+    def get_source_name(self) -> str:
+        """Get source identifier for logging"""
+        ...
+
+# Simple in-memory cache to track recent ETL jobs (used by pipeline class)
+_recent_etl_jobs = {}
 
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.yaml")
@@ -32,6 +63,324 @@ def load_config():
     except Exception as e:
         logger.error(f"Failed to load configuration: {str(e)}")
         raise
+
+# ========================================================================
+# Data Source Handlers
+# ========================================================================
+
+class CSVDataSource:
+    """Handle CSV file data extraction"""
+    
+    def __init__(self, base_dir: str, sample_dir: str = "sample_data"):
+        self.base_dir = base_dir
+        self.sample_dir = sample_dir
+        self.data_path = os.path.join(base_dir, sample_dir)
+    
+    def extract_data(self) -> Dict[str, List[Dict[str, Any]]]:
+        """Extract data from CSV files"""
+        data = {}
+        
+        # Extract customers
+        customers_path = os.path.join(self.data_path, "customers.csv")
+        if os.path.exists(customers_path):
+            df = pd.read_csv(customers_path)
+            data["customers"] = df.to_dict('records')
+            logger.info(f"📁 Loaded {len(df)} customers from CSV")
+        
+        # Extract products
+        products_path = os.path.join(self.data_path, "products.csv")
+        if os.path.exists(products_path):
+            df = pd.read_csv(products_path)
+            data["products"] = df.to_dict('records')
+            logger.info(f"📁 Loaded {len(df)} products from CSV")
+        
+        # Extract sales
+        sales_path = os.path.join(self.data_path, "sales.csv")
+        if os.path.exists(sales_path):
+            df = pd.read_csv(sales_path)
+            data["sales"] = df.to_dict('records')
+            logger.info(f"📁 Loaded {len(df)} sales from CSV")
+        
+        return data
+    
+    def get_source_name(self) -> str:
+        return f"CSV files in {self.sample_dir}"
+
+
+class APIBulkDataSource:
+    """Handle bulk API data extraction (all data in one call)"""
+    
+    def __init__(self, api_url: str):
+        self.api_url = api_url
+        # Import here to avoid circular import
+        from etl_app.data_api import fetch_customers, fetch_products, fetch_sales
+        self.fetch_customers = fetch_customers
+        self.fetch_products = fetch_products  
+        self.fetch_sales = fetch_sales
+    
+    def extract_data(self) -> Dict[str, List[Dict[str, Any]]]:
+        """Extract data from bulk API endpoints"""
+        data = {}
+        
+        try:
+            # Extract customers
+            customers = self.fetch_customers()
+            if customers:
+                data["customers"] = customers
+                logger.info(f"🔗 Loaded {len(customers)} customers from API")
+            
+            # Extract products
+            products = self.fetch_products()
+            if products:
+                data["products"] = products
+                logger.info(f"🔗 Loaded {len(products)} products from API")
+            
+            # Extract sales
+            sales = self.fetch_sales()
+            if sales:
+                data["sales"] = sales
+                logger.info(f"🔗 Loaded {len(sales)} sales from API")
+                
+        except Exception as e:
+            logger.error(f"❌ Error extracting from API: {e}")
+            raise
+        
+        return data
+    
+    def get_source_name(self) -> str:
+        return f"Bulk API from {self.api_url}"
+
+
+class APIIndividualDataSource:
+    """Handle individual API endpoint data extraction"""
+    
+    def __init__(self, endpoint_url: str, data_type: str):
+        self.endpoint_url = endpoint_url
+        self.data_type = data_type  # "customers", "products", or "sales"
+        # Import here to avoid circular import
+        from etl_app.data_api import fetch_customers, fetch_products, fetch_sales
+        self.fetch_functions = {
+            "customers": fetch_customers,
+            "products": fetch_products,
+            "sales": fetch_sales
+        }
+    
+    def extract_data(self) -> Dict[str, List[Dict[str, Any]]]:
+        """Extract data from individual API endpoint"""
+        data = {}
+        
+        try:
+            if self.data_type in self.fetch_functions:
+                records = self.fetch_functions[self.data_type]()
+                if records:
+                    data[self.data_type] = records
+                    logger.info(f"🔗 Loaded {len(records)} {self.data_type} from individual API")
+            else:
+                logger.warning(f"⚠️ Unknown data type: {self.data_type}")
+                
+        except Exception as e:
+            logger.error(f"❌ Error extracting {self.data_type} from API: {e}")
+            raise
+        
+        return data
+    
+    def get_source_name(self) -> str:
+        return f"Individual API endpoint for {self.data_type}"
+
+
+# ========================================================================
+# ETL Pipeline Class  
+# ========================================================================
+
+class ETLPipeline:
+    """Main ETL Pipeline that orchestrates the entire process"""
+    
+    def __init__(self, config: dict):
+        self.config = config
+        self.engine = None
+        self._job_cache = {}  # For duplicate job detection
+    
+    def _get_engine(self):
+        """Lazy load database engine"""
+        if self.engine is None:
+            self.engine = get_engine(self.config)
+        return self.engine
+    
+    def _check_duplicate_job(self, source_name: str, cooldown_seconds: int = 30) -> bool:
+        """Check if the same job was run recently"""
+        current_time = time.time()
+        
+        if source_name in self._job_cache:
+            last_run = self._job_cache[source_name]
+            time_since_last = current_time - last_run
+            
+            if time_since_last < cooldown_seconds:
+                logger.warning(f"🚫 Duplicate job detected for {source_name} (ran {time_since_last:.1f}s ago)")
+                return True
+        
+        self._job_cache[source_name] = current_time
+        return False
+    
+    def _filter_duplicates(self, data: Dict[str, List[Dict[str, Any]]]) -> Dict[str, List[Dict[str, Any]]]:
+        """Filter out duplicate records across all tables"""
+        # Import here to avoid circular import
+        from etl_app.data_api import filter_new_records
+        
+        filtered_data = {}
+        
+        for table_name, records in data.items():
+            if not records:
+                continue
+                
+            # Define ID columns for each table
+            id_columns = {
+                "customers": "customer_id",
+                "products": "product_id", 
+                "sales": "order_id"
+            }
+            
+            if table_name in id_columns:
+                id_column = id_columns[table_name]
+                # Map table names to database table names
+                db_table_mapping = {
+                    "customers": "customer",
+                    "products": "product",
+                    "sales": "sales"
+                }
+                db_table = db_table_mapping.get(table_name, table_name)
+                
+                filtered_records = filter_new_records(records, db_table, id_column)
+                filtered_data[table_name] = filtered_records
+                
+                skipped_count = len(records) - len(filtered_records)
+                if skipped_count > 0:
+                    logger.info(f"🔄 {table_name}: Keeping {len(filtered_records)} new, skipping {skipped_count} duplicates")
+                else:
+                    logger.info(f"✅ {table_name}: All {len(filtered_records)} records are new")
+            else:
+                logger.warning(f"⚠️ No ID column defined for {table_name}, keeping all records")
+                filtered_data[table_name] = records
+        
+        return filtered_data
+    
+    def run(self, data_source: DataSource, validate_only: bool = False) -> ETLResult:
+        """Run the complete ETL pipeline"""
+        start_time = time.time()
+        source_name = data_source.get_source_name()
+        
+        try:
+            logger.info(f"🚀 Starting ETL pipeline for: {source_name}")
+            logger.info(f"🔍 Validation mode: {validate_only}")
+            
+            # Check for duplicate jobs
+            if not validate_only and self._check_duplicate_job(source_name):
+                return ETLResult(
+                    success=False,
+                    records_processed={},
+                    records_skipped={},
+                    duration_seconds=time.time() - start_time,
+                    errors=["Duplicate job detected"]
+                )
+            
+            # Step 1: Extract data
+            logger.info("📤 Starting data extraction...")
+            raw_data = data_source.extract_data()
+            
+            if not raw_data:
+                logger.warning("⚠️ No data extracted from source")
+                return ETLResult(
+                    success=True,
+                    records_processed={},
+                    records_skipped={},
+                    duration_seconds=time.time() - start_time
+                )
+            
+            # Step 2: Filter duplicates
+            logger.info("🔍 Filtering duplicate records...")
+            filtered_data = self._filter_duplicates(raw_data)
+            
+            # Step 3: Transform and load data
+            records_processed = {}
+            records_skipped = {}
+            
+            # Define processing order: dimensions first, then facts
+            processing_order = ["customers", "products", "sales"]
+            
+            # Process tables in the correct order
+            for table_name in processing_order:
+                if table_name not in filtered_data:
+                    continue
+                    
+                records = filtered_data[table_name]
+                
+                if not records:
+                    logger.info(f"ℹ️ No new {table_name} records to process")
+                    records_skipped[table_name] = len(raw_data.get(table_name, []))
+                    continue
+                
+                logger.info(f"🔄 Processing {len(records)} {table_name} records...")
+                
+                if not validate_only:
+                    processed_count = self._process_table_data(table_name, records)
+                    records_processed[table_name] = processed_count
+                    
+                    # Calculate skipped records
+                    original_count = len(raw_data.get(table_name, []))
+                    records_skipped[table_name] = original_count - processed_count
+                else:
+                    logger.info(f"✅ Validation: {len(records)} {table_name} records ready for loading")
+                    records_processed[table_name] = len(records)
+                    records_skipped[table_name] = 0
+            
+            duration = time.time() - start_time
+            logger.info(f"🎉 ETL pipeline completed successfully in {duration:.2f} seconds!")
+            
+            return ETLResult(
+                success=True,
+                records_processed=records_processed,
+                records_skipped=records_skipped,
+                duration_seconds=duration
+            )
+            
+        except Exception as e:
+            duration = time.time() - start_time
+            error_msg = f"ETL pipeline failed: {str(e)}"
+            logger.error(f"💥 {error_msg} (after {duration:.2f} seconds)")
+            
+            return ETLResult(
+                success=False,
+                records_processed={},
+                records_skipped={},
+                duration_seconds=duration,
+                errors=[error_msg]
+            )
+    
+    def _process_table_data(self, table_name: str, records: List[Dict[str, Any]]) -> int:
+        """Process data for a specific table"""
+        if not records:
+            return 0
+            
+        df = pd.DataFrame(records)
+        
+        if table_name == "customers":
+            transformed_df = transform_customers(df)
+            load_to_sqlserver(transformed_df, "dim_customer", self.config)
+            
+        elif table_name == "products":
+            transformed_df = transform_products(df) 
+            load_to_sqlserver(transformed_df, "dim_product", self.config)
+            
+        elif table_name == "sales":
+            # Need dimension keys for sales transformation
+            dimension_keys = get_dimension_keys(self.config)
+            transformed_df = transform_sales(df, dimension_keys)
+            load_to_sqlserver(transformed_df, "fact_sales", self.config)
+            
+        else:
+            logger.warning(f"⚠️ Unknown table type: {table_name}")
+            return 0
+        
+        return len(records)
 
 
 def build_sqlalchemy_url(cfg: dict) -> str:
@@ -67,59 +416,6 @@ def build_sqlalchemy_url(cfg: dict) -> str:
         raise
 
 
-def extract_csv(path: str) -> pd.DataFrame:
-    """Extract data from CSV file with error handling"""
-    try:
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"CSV file not found: {path}")
-        
-        df = pd.read_csv(path)
-        logger.info(f"Successfully loaded CSV: {path} ({len(df)} records)")
-        return df
-        
-    except Exception as e:
-        logger.error(f"Failed to extract CSV {path}: {str(e)}")
-        raise
-
-
-def extract_parquet(path: str) -> pd.DataFrame:
-    """Extract data from Parquet file with error handling"""
-    try:
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"Parquet file not found: {path}")
-        
-        df = pd.read_parquet(path)
-        logger.info(f"Successfully loaded Parquet: {path} ({len(df)} records)")
-        return df
-        
-    except Exception as e:
-        logger.error(f"Failed to extract Parquet {path}: {str(e)}")
-        raise
-
-
-def extract_api(url: str, timeout: int = 30) -> pd.DataFrame:
-    """Extract data from API with error handling"""
-    try:
-        logger.info(f"Making API request to: {url}")
-        r = requests.get(url, timeout=timeout)
-        r.raise_for_status()
-        
-        data = r.json()
-        df = pd.json_normalize(data)
-        logger.info(f"Successfully extracted API data: {url} ({len(df)} records)")
-        return df
-        
-    except requests.exceptions.RequestException as e:
-        logger.error(f"API request failed for {url}: {str(e)}")
-        raise
-    except Exception as e:
-        logger.error(f"Failed to process API data from {url}: {str(e)}")
-        raise
-
-
-
-
-
 def get_engine(config: dict):
     """Get SQLAlchemy engine with error handling"""
     try:
@@ -140,65 +436,6 @@ def get_engine(config: dict):
         raise
 
 
-def load_dimensions(config: dict):
-    """Load dimension tables with sample data"""
-    engine = get_engine(config)
-    
-    # Load customers dimension
-    customers_path = os.path.join(BASE_DIR, "sample_data", "customers.csv")
-    if os.path.exists(customers_path):
-        df_customers = pd.read_csv(customers_path)
-        # Map to dimension structure
-        dim_customers = pd.DataFrame({
-            'customer_id': df_customers['customer_id'],
-            'name': df_customers['name'],
-            'country': df_customers['country'],
-            'state': df_customers['state'],
-            'city': df_customers['city'],
-            'created_date': pd.Timestamp.now()
-        })
-        
-        # Use MERGE-like logic: check existing and only insert new
-        with engine.connect() as conn:
-            existing = pd.read_sql(
-                "SELECT customer_id FROM dw.dim_customer", 
-                conn
-            )
-            if not existing.empty:
-                new_customers = dim_customers[~dim_customers['customer_id'].isin(existing['customer_id'])]
-            else:
-                new_customers = dim_customers
-                
-            if not new_customers.empty:
-                new_customers.to_sql('dim_customer', con=engine, schema='dw', if_exists='append', index=False)
-                print(f"Loaded {len(new_customers)} new customers")
-    
-    # Load products dimension
-    products_path = os.path.join(BASE_DIR, "sample_data", "products.csv")
-    if os.path.exists(products_path):
-        df_products = pd.read_csv(products_path)
-        dim_products = pd.DataFrame({
-            'product_id': df_products['product_id'],
-            'name': df_products['name'],
-            'category': df_products['category'],
-            'unit_price': df_products['unit_price']
-        })
-        
-        with engine.connect() as conn:
-            existing = pd.read_sql(
-                "SELECT product_id FROM dw.dim_product", 
-                conn
-            )
-            if not existing.empty:
-                new_products = dim_products[~dim_products['product_id'].isin(existing['product_id'])]
-            else:
-                new_products = dim_products
-                
-            if not new_products.empty:
-                new_products.to_sql('dim_product', con=engine, schema='dw', if_exists='append', index=False)
-                print(f"Loaded {len(new_products)} new products")
-
-
 def get_dimension_keys(config: dict):
     """Get dimension surrogate keys for lookup"""
     engine = get_engine(config)
@@ -213,116 +450,350 @@ def get_dimension_keys(config: dict):
     }
 
 
+def transform_customers(df: pd.DataFrame) -> pd.DataFrame:
+    """Transform customer data for warehouse loading with enhanced validation"""
+    try:
+        if df.empty:
+            logger.warning("⚠️ Empty customer DataFrame provided for transformation")
+            return pd.DataFrame()
+            
+        out = pd.DataFrame()
+        
+        # Required fields with validation
+        if "customer_id" not in df.columns:
+            raise ValueError("customer_id column is required for customer transformation")
+        out["customer_id"] = df["customer_id"].astype(str)
+        
+        if "name" not in df.columns:
+            raise ValueError("name column is required for customer transformation") 
+        out["name"] = df["name"].astype(str)
+        
+        # Optional fields with defaults
+        out["industry"] = df.get("industry", "Unknown").fillna("Unknown").astype(str)
+        out["country"] = df.get("country", "Unknown").fillna("Unknown").astype(str)
+        out["state"] = df.get("state", "").fillna("").astype(str)
+        out["city"] = df.get("city", "").fillna("").astype(str)
+        out["postal_code"] = df.get("postal_code", "").fillna("").astype(str)
+        out["created_date"] = pd.Timestamp.now()
+        
+        logger.info(f"✅ Transformed {len(out)} customer records")
+        return out
+        
+    except Exception as e:
+        logger.error(f"❌ Error transforming customers: {e}")
+        logger.error(f"Available columns: {list(df.columns) if not df.empty else 'Empty DataFrame'}")
+        raise
+
+
+def transform_products(df: pd.DataFrame) -> pd.DataFrame:
+    """Transform product data for warehouse loading with enhanced validation"""
+    try:
+        if df.empty:
+            logger.warning("⚠️ Empty product DataFrame provided for transformation")
+            return pd.DataFrame()
+            
+        out = pd.DataFrame()
+        
+        # Required fields with validation
+        if "product_id" not in df.columns:
+            raise ValueError("product_id column is required for product transformation")
+        out["product_id"] = df["product_id"].astype(str)
+        
+        if "name" not in df.columns:
+            raise ValueError("name column is required for product transformation")
+        out["name"] = df["name"].astype(str)
+        
+        # Optional fields with defaults and type conversion
+        out["category"] = df.get("category", "Unknown").fillna("Unknown").astype(str)
+        
+        # Handle unit_price with proper numeric conversion
+        if "unit_price" in df.columns:
+            out["unit_price"] = pd.to_numeric(df["unit_price"], errors='coerce').fillna(0.0)
+        else:
+            out["unit_price"] = 0.0
+            
+        # Add subcategory if available
+        if "subcategory" in df.columns:
+            out["subcategory"] = df["subcategory"].fillna("").astype(str)
+        else:
+            out["subcategory"] = ""
+        
+        logger.info(f"✅ Transformed {len(out)} product records")
+        return out
+        
+    except Exception as e:
+        logger.error(f"❌ Error transforming products: {e}")
+        logger.error(f"Available columns: {list(df.columns) if not df.empty else 'Empty DataFrame'}")
+        raise
+
+
 def transform_sales(df: pd.DataFrame, dimension_keys: dict) -> pd.DataFrame:
-    """Transform sales data with proper foreign keys"""
-    out = pd.DataFrame()
-    out["order_id"] = df["order_id"]
-    out["date_key"] = pd.to_datetime(df["order_date"]).dt.date.astype(str).str.replace("-", "")
-    
-    # Map to dimension surrogate keys (integers)
-    out["customer_key"] = df["customer_id"].map(dimension_keys['customers']).fillna(0).astype(int)
-    out["product_key"] = df["product_id"].map(dimension_keys['products']).fillna(0).astype(int)
-    
-    out["quantity"] = df["qty"].fillna(0).astype(int)
-    out["unit_price"] = df["unit_price"].fillna(0.0).astype(float)
-    out["total_amount"] = out["quantity"] * out["unit_price"]
-    
-    # For warehouse_key, set to NULL for now (no warehouse dimension loaded)
-    out["warehouse_key"] = None
-    
-    return out
+    """Transform sales data with enhanced validation and flexible key mapping"""
+    try:
+        if df.empty:
+            logger.warning("⚠️ Empty sales DataFrame provided for transformation")
+            return pd.DataFrame()
+            
+        out = pd.DataFrame()
+        
+        # Required: order_id
+        if "order_id" not in df.columns:
+            raise ValueError("order_id column is required for sales transformation")
+        out["order_id"] = df["order_id"].astype(str)
+        
+        # Handle date transformation with multiple possible formats
+        if "date_key" in df.columns:
+            # Already formatted date key
+            out["date_key"] = df["date_key"].astype(str)
+        else:
+            # Look for various date column names
+            date_column = None
+            possible_date_cols = ["order_date", "sale_date", "date", "transaction_date"]
+            for col in possible_date_cols:
+                if col in df.columns:
+                    date_column = col
+                    break
+            
+            if date_column:
+                try:
+                    # Convert to YYYYMMDD format
+                    dates = pd.to_datetime(df[date_column])
+                    out["date_key"] = dates.dt.strftime("%Y%m%d")
+                except:
+                    logger.warning(f"⚠️ Could not parse dates from {date_column}, using current date")
+                    out["date_key"] = pd.Timestamp.now().strftime("%Y%m%d")
+            else:
+                logger.warning("⚠️ No date column found, using current date")
+                out["date_key"] = pd.Timestamp.now().strftime("%Y%m%d")
+        
+        # Handle customer keys - multiple mapping strategies
+        if "customer_key" in df.columns and "product_key" in df.columns:
+            # Direct keys from API data
+            out["customer_key"] = pd.to_numeric(df["customer_key"], errors='coerce').fillna(0).astype(int)
+            out["product_key"] = pd.to_numeric(df["product_key"], errors='coerce').fillna(0).astype(int)
+        else:
+            # Map from IDs to keys using dimension lookup
+            if "customer_id" in df.columns:
+                out["customer_key"] = df["customer_id"].map(dimension_keys.get('customers', {})).fillna(0).astype(int)
+            else:
+                logger.warning("⚠️ No customer_id found, setting customer_key to 0")
+                out["customer_key"] = 0
+                
+            if "product_id" in df.columns:
+                out["product_key"] = df["product_id"].map(dimension_keys.get('products', {})).fillna(0).astype(int)
+            else:
+                logger.warning("⚠️ No product_id found, setting product_key to 0")
+                out["product_key"] = 0
+        
+        # Handle quantity with multiple possible column names
+        quantity_col = None
+        for col in ["quantity", "qty"]:
+            if col in df.columns:
+                quantity_col = col
+                break
+        
+        if quantity_col:
+            out["quantity"] = pd.to_numeric(df[quantity_col], errors='coerce').fillna(1).astype(int)
+        else:
+            logger.warning("⚠️ No quantity column found, defaulting to 1")
+            out["quantity"] = 1
+        
+        # Handle unit price
+        if "unit_price" in df.columns:
+            out["unit_price"] = pd.to_numeric(df["unit_price"], errors='coerce').fillna(0.0)
+        else:
+            logger.warning("⚠️ No unit_price column found, defaulting to 0.0")
+            out["unit_price"] = 0.0
+        
+        # Calculate or use total_amount
+        if "total_amount" in df.columns:
+            out["total_amount"] = pd.to_numeric(df["total_amount"], errors='coerce').fillna(0.0)
+        else:
+            # Calculate from quantity and unit_price
+            out["total_amount"] = out["quantity"] * out["unit_price"]
+        
+        # Handle warehouse key
+        if "warehouse_key" in df.columns:
+            out["warehouse_key"] = pd.to_numeric(df["warehouse_key"], errors='coerce').fillna(1).astype(int)
+        elif "warehouse" in df.columns:
+            out["warehouse_key"] = pd.to_numeric(df["warehouse"], errors='coerce').fillna(1).astype(int)
+        else:
+            out["warehouse_key"] = 1
+        
+        # Data quality validation
+        unmapped_customers = len(out[out['customer_key'] == 0])
+        unmapped_products = len(out[out['product_key'] == 0])
+        
+        if unmapped_customers > 0:
+            logger.warning(f"⚠️ {unmapped_customers} sales records have unmapped customers (customer_key = 0)")
+        if unmapped_products > 0:
+            logger.warning(f"⚠️ {unmapped_products} sales records have unmapped products (product_key = 0)")
+        
+        logger.info(f"✅ Transformed {len(out)} sales records")
+        return out
+        
+    except Exception as e:
+        logger.error(f"❌ Error transforming sales: {e}")
+        logger.error(f"Available columns: {list(df.columns) if not df.empty else 'Empty DataFrame'}")
+        raise
 
 
 def load_to_sqlserver(df: pd.DataFrame, table_name: str, config: dict):
-    engine = get_engine(config)
-    df.to_sql(table_name, con=engine, schema="dw", if_exists="append", index=False)
-
-
-def run_etl(source: str = "csv", tables: list = None, validate_only: bool = False, job_id: str = None):
-    """Run ETL process with comprehensive error handling and multiple data sources"""
-    start_time = pd.Timestamp.now()
-    
+    """Load data to warehouse table with dw schema"""
     try:
-        logger.info(f"🚀 Starting ETL process (Job ID: {job_id})")
-        logger.info(f"📂 Source: {source}")
-        logger.info(f"🔍 Validate only: {validate_only}")
-        
-        cfg = load_config()
-        sample_dir = cfg.get("etl", {}).get("sample_data_dir", "sample_data")
-        
-        # Step 1: Load dimensions first (for CSV/Parquet sources)
-        if source in ["csv", "parquet"] and not validate_only:
-            logger.info("📋 Loading dimension tables...")
-            load_dimensions(cfg)
-        
-        # Step 2: Get dimension lookup keys
-        logger.info("🔍 Getting dimension keys...")
-        dimension_keys = get_dimension_keys(cfg)
-        
-        # Step 3: Process fact tables based on source type
-        if tables is None or "sales" in tables:
-            
-            # Route to appropriate extraction method
-            if source == "csv":
-                sales_path = os.path.join(BASE_DIR, sample_dir, "sales.csv")
-                if not os.path.exists(sales_path):
-                    logger.warning(f"❌ Sales file not found at {sales_path}")
-                    return
-                logger.info(f"📊 Processing CSV sales data from {sales_path}")
-                df = extract_csv(sales_path)
-                
-            elif source == "parquet":
-                sales_path = os.path.join(BASE_DIR, sample_dir, "sales.parquet")
-                if not os.path.exists(sales_path):
-                    logger.warning(f"❌ Sales parquet file not found at {sales_path}")
-                    return
-                logger.info(f"📊 Processing Parquet sales data from {sales_path}")
-                df = extract_parquet(sales_path)
-                
-            elif source == "api":
-                api_url = cfg.get("etl", {}).get("api_url", "https://jsonplaceholder.typicode.com/posts")
-                logger.info(f"📊 Processing API data from {api_url}")
-                df = extract_api(api_url)
-                # Transform API data to sales format (mock transformation)
-                df = df.head(10).copy()  # Limit for demo
-                df['order_id'] = 'API' + df.index.astype(str).str.zfill(5)
-                df['order_date'] = pd.Timestamp.now().date()
-                df['customer_id'] = 'CUST000' + ((df.index % 10) + 1).astype(str)
-                df['product_id'] = 'PROD00' + ((df.index % 5) + 1).astype(str)
-                df['qty'] = (df.index % 10) + 1
-                df['unit_price'] = (df.index + 1) * 10.0
-                df = df[['order_id', 'order_date', 'customer_id', 'product_id', 'qty', 'unit_price']]
-                
-            else:
-                raise ValueError(f"Unknown source type: {source}")
-            
-            if df.empty:
-                logger.warning(f"⚠️ Empty {source} data")
-                return
-                
-            # Transform to fact sales format
-            fact_sales = transform_sales(df, dimension_keys)
-            
-            # Data quality checks
-            unmapped_customers = fact_sales[fact_sales['customer_key'] == 0]
-            unmapped_products = fact_sales[fact_sales['product_key'] == 0]
-            
-            if not unmapped_customers.empty:
-                logger.warning(f"⚠️ {len(unmapped_customers)} records with unmapped customers")
-            if not unmapped_products.empty:
-                logger.warning(f"⚠️ {len(unmapped_products)} records with unmapped products")
-            
-            # Load fact table (unless validate only)
-            if not validate_only:
-                load_to_sqlserver(fact_sales, "fact_sales", cfg)
-                logger.info(f"✅ Loaded {len(fact_sales)} records to fact_sales from {source}")
-            else:
-                logger.info(f"✅ Validation complete: {len(fact_sales)} records ready to load from {source}")
-                
-        duration = (pd.Timestamp.now() - start_time).total_seconds()
-        logger.info(f"🎉 ETL process completed successfully in {duration:.2f} seconds!")
+        engine = get_engine(config)
+        df.to_sql(table_name, con=engine, schema="dw", if_exists="append", index=False)
+        logger.info(f"✅ Successfully loaded {len(df)} records to dw.{table_name}")
         
     except Exception as e:
-        duration = (pd.Timestamp.now() - start_time).total_seconds()
-        logger.error(f"💥 ETL process failed after {duration:.2f} seconds: {str(e)}")
-        raise Exception(f"ETL failed: {str(e)}")
+        logger.error(f"❌ Failed to load data to dw.{table_name}: {str(e)}")
+        raise
+
+
+def run_etl(source: str = "csv", tables: list = None, validate_only: bool = False, job_id: str = None, api_endpoint: str = None):
+    """
+    Run ETL process with the new pipeline architecture
+    
+    Args:
+        source: Data source type ("csv", "api_bulk", "api_individual", or direct URL)
+        tables: Specific tables to process (deprecated - now processes all available)
+        validate_only: If True, only validates data without loading to warehouse
+        job_id: Optional job identifier for logging
+        api_endpoint: For api_individual, specify the endpoint type ("customers", "products", "sales")
+    """
+    try:
+        logger.info(f"🚀 Starting ETL process (Job ID: {job_id or 'auto-generated'})")
+        logger.info(f"📂 Source type: {source}")
+        logger.info(f"🔍 Validate only: {validate_only}")
+        
+        # Load configuration
+        config = load_config()
+        
+        # Create ETL pipeline
+        pipeline = ETLPipeline(config)
+        
+        # Determine data source based on input
+        data_source = None
+        
+        if source == "csv" or source.startswith("file://"):
+            # CSV file source
+            sample_dir = config.get("etl", {}).get("sample_data_dir", "sample_data")
+            data_source = CSVDataSource(BASE_DIR, sample_dir)
+            
+        elif source == "api_bulk" or source.startswith("bulk"):
+            # Bulk API source - gets all data in one call
+            api_base = config.get("etl", {}).get("api_url", "http://localhost:8000")
+            data_source = APIBulkDataSource(api_base)
+            
+        elif source == "api_individual" or source.startswith("individual"):
+            # Individual API source
+            if not api_endpoint:
+                raise ValueError("api_endpoint must be specified for individual API calls (customers/products/sales)")
+            
+            if api_endpoint not in ["customers", "products", "sales"]:
+                raise ValueError(f"Invalid api_endpoint: {api_endpoint}. Must be one of: customers, products, sales")
+                
+            api_base = config.get("etl", {}).get("api_url", "http://localhost:8000")
+            endpoint_url = f"{api_base}/{api_endpoint}"
+            data_source = APIIndividualDataSource(endpoint_url, api_endpoint)
+            
+        elif source.startswith("http"):
+            # Direct URL provided - determine type from URL
+            if "/all-data" in source or "bulk" in source:
+                data_source = APIBulkDataSource(source)
+            elif "/customers" in source:
+                data_source = APIIndividualDataSource(source, "customers")
+            elif "/products" in source:
+                data_source = APIIndividualDataSource(source, "products")
+            elif "/sales" in source:
+                data_source = APIIndividualDataSource(source, "sales")
+            else:
+                raise ValueError(f"Cannot determine data type from URL: {source}")
+                
+        else:
+            raise ValueError(f"Unknown source type: {source}. Supported: csv, api_bulk, api_individual, or direct URLs")
+        
+        # Run the pipeline
+        result = pipeline.run(data_source, validate_only)
+        
+        # Log results
+        if result.success:
+            logger.info("📊 ETL Results Summary:")
+            logger.info(f"   ⏱️  Duration: {result.duration_seconds:.2f} seconds")
+            
+            total_processed = sum(result.records_processed.values())
+            total_skipped = sum(result.records_skipped.values())
+            
+            logger.info(f"   ✅ Records processed: {total_processed}")
+            logger.info(f"   🔄 Records skipped (duplicates): {total_skipped}")
+            
+            for table, count in result.records_processed.items():
+                if count > 0:
+                    skipped = result.records_skipped.get(table, 0)
+                    logger.info(f"      • {table}: {count} processed, {skipped} skipped")
+                    
+            if not validate_only:
+                logger.info("🎉 ETL process completed successfully!")
+            else:
+                logger.info("🎉 ETL validation completed successfully!")
+        else:
+            logger.error("💥 ETL process failed!")
+            if result.errors:
+                for error in result.errors:
+                    logger.error(f"   ❌ {error}")
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"💥 ETL orchestration failed: {str(e)}")
+        raise
+
+
+# ========================================================================
+# Legacy Functions (for backward compatibility)
+# ========================================================================
+
+def run_csv_etl(validate_only: bool = False, job_id: str = None):
+    """Legacy wrapper for CSV ETL"""
+    return run_etl("csv", validate_only=validate_only, job_id=job_id)
+
+def run_api_etl(bulk: bool = True, endpoint: str = None, validate_only: bool = False, job_id: str = None):
+    """Legacy wrapper for API ETL"""
+    if bulk:
+        return run_etl("api_bulk", validate_only=validate_only, job_id=job_id)
+    else:
+        return run_etl("api_individual", api_endpoint=endpoint, validate_only=validate_only, job_id=job_id)
+
+
+# ========================================================================
+# Factory Functions for Easy Usage
+# ========================================================================
+
+def create_etl_pipeline(config_path: str = None) -> ETLPipeline:
+    """Factory function to create an ETL pipeline"""
+    if config_path:
+        global CONFIG_PATH
+        CONFIG_PATH = config_path
+    
+    config = load_config()
+    return ETLPipeline(config)
+
+def create_csv_source(base_dir: str = None, sample_dir: str = "sample_data") -> CSVDataSource:
+    """Factory function to create CSV data source"""
+    base = base_dir or BASE_DIR
+    return CSVDataSource(base, sample_dir)
+
+def create_api_bulk_source(api_url: str = None) -> APIBulkDataSource:
+    """Factory function to create bulk API data source"""
+    if not api_url:
+        config = load_config()
+        api_url = config.get("etl", {}).get("api_url", "http://localhost:8000")
+    return APIBulkDataSource(api_url)
+
+def create_api_individual_source(endpoint: str, api_url: str = None) -> APIIndividualDataSource:
+    """Factory function to create individual API data source"""
+    if not api_url:
+        config = load_config()
+        base_url = config.get("etl", {}).get("api_url", "http://localhost:8000")
+        api_url = f"{base_url}/{endpoint}"
+    return APIIndividualDataSource(api_url, endpoint)

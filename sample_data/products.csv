@@ -1,6 +1,21 @@
-product_id,name,category,unit_price
-PROD001,Product 1,Hardware,10.0
-PROD002,Product 2,Hardware,20.0
-PROD003,Product 3,Hardware,30.0
-PROD004,Product 4,Hardware,40.0
-PROD005,Product 5,Hardware,50.0
+product_id,name,category,subcategory,unit_price
+PROD021,Tablet - Model 21,Electronics,Tablet,589.75
+PROD022,Smartphone - Model 22,Electronics,Smartphone,899.99
+PROD023,Router - Model 23,Electronics,Router,156.40
+PROD024,Cable - Model 24,Electronics,Cable,29.85
+PROD025,Speaker - Model 25,Electronics,Speaker,245.60
+PROD026,Office Desk - Model 26,Office Supplies,Desk,425.30
+PROD027,Whiteboard - Model 27,Office Supplies,Whiteboard,189.95
+PROD028,Stapler - Model 28,Office Supplies,Stapler,22.75
+PROD029,Notebook - Model 29,Office Supplies,Notebook,8.50
+PROD030,Calculator - Model 30,Office Supplies,Calculator,45.90
+PROD031,Generator - Model 31,Industrial,Generator,2850.00
+PROD032,Compressor - Model 32,Industrial,Compressor,1245.80
+PROD033,Conveyor - Model 33,Industrial,Conveyor,3200.50
+PROD034,Robot Arm - Model 34,Industrial,Robot Arm,15750.00
+PROD035,Safety Helmet - Model 35,Industrial,Safety Equipment,65.25
+PROD036,Hammer - Model 36,Hardware,Tool,28.40
+PROD037,Drill Bit - Model 37,Hardware,Tool,15.60
+PROD038,Wrench Set - Model 38,Hardware,Tool,89.95
+PROD039,Measuring Tape - Model 39,Hardware,Tool,18.75
+PROD040,Safety Glasses - Model 40,Hardware,Safety Equipment,12.30

@@ -1,11 +1,16 @@
-customer_id,name,country,state,city
-CUST0001,Customer 1,USA,CA,CityX
-CUST0002,Customer 2,USA,CA,CityX
-CUST0003,Customer 3,USA,CA,CityX
-CUST0004,Customer 4,USA,CA,CityX
-CUST0005,Customer 5,USA,CA,CityX
-CUST0006,Customer 6,USA,CA,CityX
-CUST0007,Customer 7,USA,CA,CityX
-CUST0008,Customer 8,USA,CA,CityX
-CUST0009,Customer 9,USA,CA,CityX
-CUST0010,Customer 10,USA,CA,CityX
+customer_id,name,industry,country,state,city,postal_code
+CUST0023,Logistics Solutions LLC,Logistics,USA,TX,Houston,77001
+CUST0024,Green Energy Corp,Energy,USA,CO,Denver,80201
+CUST0025,FinTech Innovators,Finance,USA,NY,New York,10001
+CUST0026,Healthcare Partners,Healthcare,USA,IL,Chicago,60601
+CUST0027,Construction Masters,Construction,USA,PA,Philadelphia,19101
+CUST0028,Food & Beverage Co,Food & Beverage,USA,CA,San Francisco,94101
+CUST0029,Education Plus,Education,USA,MA,Boston,02101
+CUST0030,Cybersecurity Solutions,Cybersecurity,USA,VA,Arlington,22201
+CUST0031,Automotive Parts Inc,Automotive,USA,MI,Detroit,48202
+CUST0032,PharmaTech Labs,Pharmaceutical,USA,NJ,Newark,07103
+CUST0033,Software Innovations LLC,Technology,USA,WA,Seattle,98102
+CUST0034,Mining Resources Ltd,Mining,USA,NV,Reno,89502
+CUST0035,Textile Fabrics Corp,Textile,USA,NC,Charlotte,28202
+CUST0036,Aerospace Engineering Co,Aerospace,USA,CA,Los Angeles,90002
+CUST0037,Agriculture Supply Co,Agriculture,USA,IA,Des Moines,50302

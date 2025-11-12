@@ -13,9 +13,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Supply Chain Data Warehouse ETL API",
-
-    version="1.0.0",
-    
+   version="1.0.0",
 )
 
 # Response Models
@@ -60,21 +58,11 @@ class WarehouseStatsResponse(BaseModel):
     last_updated: datetime.datetime
 
 
+
 @app.post(
     "/run-etl",
     response_model=ETLResponse,
     summary="Run ETL Process",
-    description="""
-    Run ETL process from various data sources:
-    
-    **Supported Sources:**
-    - `csv`: Load from CSV files in sample_data directory
-    - `parquet`: Load from Parquet files  
-    - `api`: Load from external API endpoints
-    
-    **Options:**
-    - `validate_only`: Test extraction/transformation without loading
-    """,
     tags=["ETL"]
 )
 async def run_etl(
@@ -266,3 +254,84 @@ async def product_performance():
     except Exception as e:
         logger.error(f"Product performance analysis failed: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Product performance analysis failed: {str(e)}")
+
+# ==========================================
+# DATA FETCH API ENDPOINTS
+# ==========================================
+
+@app.get("/api/customers", summary="Get all customers", tags=["Data Fetch"])
+async def get_customers(limit: Optional[int] = None):
+    """Fetch customer data from SupplyChainDatabase"""
+    try:
+        from etl_app.data_api import fetch_customers
+        customers = fetch_customers(limit)
+        return {
+            "status": "success",
+            "count": len(customers),
+            "customers": customers
+        }
+    except Exception as e:
+        logger.error(f"Error fetching customers: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/products", summary="Get all products", tags=["Data Fetch"])
+async def get_products(limit: Optional[int] = None):
+    """Fetch product data from SupplyChainDatabase"""
+    try:
+        from etl_app.data_api import fetch_products
+        products = fetch_products(limit)
+        return {
+            "status": "success",
+            "count": len(products),
+            "products": products
+        }
+    except Exception as e:
+        logger.error(f"Error fetching products: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/sales", summary="Get all sales", tags=["Data Fetch"])
+async def get_sales(limit: Optional[int] = None):
+    """Fetch sales data from SupplyChainDatabase"""
+    try:
+        from etl_app.data_api import fetch_sales
+        sales = fetch_sales(limit)
+        return {
+            "status": "success",
+            "count": len(sales),
+            "sales": sales
+        }
+    except Exception as e:
+        logger.error(f"Error fetching sales: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
+@app.get("/api/all-data", summary="Get all data (customers, products, sales)", tags=["Data Fetch"])
+async def get_all_data(customer_limit: Optional[int] = None, product_limit: Optional[int] = None, sales_limit: Optional[int] = None):
+    """Get combined data for ETL processing - customers, products, and sales in one API call"""
+    try:
+        from etl_app.data_api import fetch_customers, fetch_products, fetch_sales
+        
+        # Fetch all data
+        customers = fetch_customers(customer_limit)
+        products = fetch_products(product_limit) 
+        sales = fetch_sales(sales_limit)
+        
+        return {
+            "status": "success",
+            "timestamp": datetime.datetime.now(),
+            "data": {
+                "customers": customers,
+                "products": products, 
+                "sales": sales
+            },
+            "counts": {
+                "customers": len(customers),
+                "products": len(products),
+                "sales": len(sales)
+            }
+        }
+        
+    except Exception as e:
+        logger.error(f"Error fetching combined data: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
