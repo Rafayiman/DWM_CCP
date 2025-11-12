@@ -1,0 +1,70 @@
+table 'dw dim_location'
+	lineageTag: 45b26ae0-50a5-4725-aec0-194e02838840
+
+	column location_key
+		dataType: int64
+		formatString: 0
+		lineageTag: ea087f56-433d-44dc-924d-308455aa9d8a
+		summarizeBy: sum
+		sourceColumn: location_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column location_id
+		dataType: string
+		lineageTag: f300d59f-631a-4b06-9f95-1f1e273f3a9c
+		summarizeBy: none
+		sourceColumn: location_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column name
+		dataType: string
+		lineageTag: ad46e2d0-27c1-4b31-a64b-2ab79414ece7
+		summarizeBy: none
+		sourceColumn: name
+
+		annotation SummarizationSetBy = Automatic
+
+	column address
+		dataType: string
+		lineageTag: 4796af11-6a0a-4ce4-9007-23002459d7c8
+		summarizeBy: none
+		sourceColumn: address
+
+		annotation SummarizationSetBy = Automatic
+
+	column country
+		dataType: string
+		lineageTag: eac5fefa-4055-4fee-9ff0-bb10b1f9d6f7
+		summarizeBy: none
+		sourceColumn: country
+
+		annotation SummarizationSetBy = Automatic
+
+	column state
+		dataType: string
+		lineageTag: 756d832d-5a55-4115-a17a-cc4c655bc2d4
+		summarizeBy: none
+		sourceColumn: state
+
+		annotation SummarizationSetBy = Automatic
+
+	column city
+		dataType: string
+		lineageTag: b5a820df-92ae-4fba-a9f0-1695f3a4c287
+		summarizeBy: none
+		sourceColumn: city
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'dw dim_location' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Databases("(LocalDB)\MSSQLLocalDB"),
+				    DatawareHouseHubSupplyChain = Source{[Name="DatawareHouseHubSupplyChain"]}[Data],
+				    dw_dim_location = DatawareHouseHubSupplyChain{[Schema="dw",Item="dim_location"]}[Data]
+				in
+				    dw_dim_location
+

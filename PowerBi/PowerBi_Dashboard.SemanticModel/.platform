@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "PowerBi_Dashboard"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "e996e704-9fae-4540-914b-7907f2cb4866"
+  }
+}

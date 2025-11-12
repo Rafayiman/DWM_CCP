@@ -57,6 +57,18 @@ class WarehouseStatsResponse(BaseModel):
     business_metrics: Dict[str, float]
     last_updated: datetime.datetime
 
+class ETLJobStatusResponse(BaseModel):
+    job_id: str
+    status: str = Field(..., description="Job status: running, completed, failed")
+    source: str = Field(..., description="Data source type")
+    started_at: datetime.datetime
+    completed_at: Optional[datetime.datetime] = None
+    records_processed: Optional[Dict[str, int]] = None
+    records_skipped: Optional[Dict[str, int]] = None
+    duration_seconds: Optional[float] = None
+    errors: Optional[List[str]] = None
+    validate_only: bool = False
+
 
 
 @app.post(
@@ -86,6 +98,91 @@ async def run_etl(
         message=f"ETL process initiated for source: {request.source}",
         job_id=job_id
     )
+
+
+@app.get(
+    "/etl-status/{job_id}",
+    response_model=ETLJobStatusResponse,
+    summary="Get ETL Job Status",
+    tags=["ETL"]
+)
+async def get_etl_status(job_id: str):
+    """Get status of a specific ETL job by job ID"""
+    try:
+        from etl_app.etl import get_job_status
+        
+        job_status = get_job_status(job_id)
+        
+        if not job_status:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+        
+        return ETLJobStatusResponse(
+            job_id=job_status.job_id,
+            status=job_status.status,
+            source=job_status.source,
+            started_at=datetime.datetime.fromtimestamp(job_status.started_at),
+            completed_at=datetime.datetime.fromtimestamp(job_status.completed_at) if job_status.completed_at else None,
+            records_processed=job_status.records_processed,
+            records_skipped=job_status.records_skipped,
+            duration_seconds=job_status.duration_seconds,
+            errors=job_status.errors,
+            validate_only=job_status.validate_only
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error retrieving job status: {e}")
+        raise HTTPException(status_code=500, detail=f"Error retrieving job status: {str(e)}")
+
+@app.get(
+    "/etl-jobs",
+    summary="Get All ETL Jobs",
+    tags=["ETL"]
+)
+async def get_all_etl_jobs(limit: Optional[int] = 10):
+    """Get list of all ETL jobs (most recent first)"""
+    try:
+        from etl_app.etl import get_all_job_statuses
+        
+        all_jobs = get_all_job_statuses()
+        
+        # Sort by started_at descending (most recent first)
+        sorted_jobs = sorted(
+            all_jobs.values(),
+            key=lambda x: x.started_at,
+            reverse=True
+        )
+        
+        # Apply limit
+        if limit:
+            sorted_jobs = sorted_jobs[:limit]
+        
+        # Convert to response format
+        jobs_list = []
+        for job_status in sorted_jobs:
+            jobs_list.append({
+                "job_id": job_status.job_id,
+                "status": job_status.status,
+                "source": job_status.source,
+                "started_at": datetime.datetime.fromtimestamp(job_status.started_at),
+                "completed_at": datetime.datetime.fromtimestamp(job_status.completed_at) if job_status.completed_at else None,
+                "duration_seconds": job_status.duration_seconds,
+                "validate_only": job_status.validate_only,
+                "total_processed": sum(job_status.records_processed.values()) if job_status.records_processed else 0,
+                "total_skipped": sum(job_status.records_skipped.values()) if job_status.records_skipped else 0
+            })
+        
+        return {
+            "status": "success",
+            "count": len(jobs_list),
+            "jobs": jobs_list
+        }
+        
+    except Exception as e:
+        logger.error(f"Error retrieving all jobs: {e}")
+        raise HTTPException(status_code=500, detail=f"Error retrieving all jobs: {str(e)}")
+
 
 
 @app.get(

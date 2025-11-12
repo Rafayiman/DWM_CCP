@@ -1,0 +1,65 @@
+table 'dw dim_product'
+	lineageTag: 3cb18bf0-e619-4951-9afb-94d7aa00075c
+
+	column product_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 388b437e-c07a-434b-8e98-31a0e91baf8a
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_id
+		dataType: string
+		lineageTag: b148bd24-6d62-4efa-987b-0b0a59d98d34
+		summarizeBy: none
+		sourceColumn: product_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column name
+		dataType: string
+		lineageTag: 3cd9e337-7130-48c0-b7a2-568851d4ee7c
+		summarizeBy: none
+		sourceColumn: name
+
+		annotation SummarizationSetBy = Automatic
+
+	column category
+		dataType: string
+		lineageTag: 08fc2a6f-8aac-46ee-94d1-f6c68b0f777a
+		summarizeBy: none
+		sourceColumn: category
+
+		annotation SummarizationSetBy = Automatic
+
+	column subcategory
+		dataType: string
+		lineageTag: 63669cd2-cfbb-43ab-a468-65e3fd164676
+		summarizeBy: none
+		sourceColumn: subcategory
+
+		annotation SummarizationSetBy = Automatic
+
+	column unit_price
+		dataType: double
+		lineageTag: 7c592f3f-833d-432f-8d73-aa9b587003eb
+		summarizeBy: none
+		sourceColumn: unit_price
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	partition 'dw dim_product' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(LocalDB)\MSSQLLocalDB", "DatawareHouseHubSupplyChain"),
+				    dw_dim_product = Source{[Schema="dw",Item="dim_product"]}[Data]
+				in
+				    dw_dim_product
+
+	annotation PBI_ResultType = Table
+

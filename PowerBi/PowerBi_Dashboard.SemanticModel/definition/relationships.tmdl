@@ -1,0 +1,22 @@
+relationship 0c1290fa-2097-4480-91d4-998f9e173b76
+	joinOnDateBehavior: datePartOnly
+	fromColumn: 'dw dim_customer'.created_date
+	toColumn: LocalDateTable_afd41611-8d4c-4974-bcb1-a249c129f7f3.Date
+
+relationship c84a3406-8b9e-4846-a59d-a214e80a01c8
+	joinOnDateBehavior: datePartOnly
+	fromColumn: 'dw fact_sales'.created_at
+	toColumn: LocalDateTable_4cb5782f-d447-47bd-9df0-8f2f95c4dadc.Date
+
+relationship AutoDetected_2189529b-d72b-4bdd-b36c-f6696631029d
+	fromColumn: 'dw fact_sales'.customer_key
+	toColumn: 'dw dim_customer'.customer_key
+
+relationship AutoDetected_dd694e5c-c358-471c-b010-9b77d5557700
+	fromColumn: 'dw fact_sales'.product_key
+	toColumn: 'dw dim_product'.product_key
+
+relationship AutoDetected_warehouse_location
+	fromColumn: 'dw fact_sales'.warehouse_key
+	toColumn: 'dw dim_location'.location_key
+

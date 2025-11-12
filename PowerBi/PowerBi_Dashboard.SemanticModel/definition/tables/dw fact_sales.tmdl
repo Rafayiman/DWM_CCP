@@ -1,0 +1,109 @@
+table 'dw fact_sales'
+	lineageTag: 1870c951-e1e8-4fb6-adf9-48d01d3956c3
+
+	column sale_key
+		dataType: int64
+		formatString: 0
+		lineageTag: f712705d-ca70-420a-9c83-425bc7b598fc
+		summarizeBy: sum
+		sourceColumn: sale_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column order_id
+		dataType: string
+		lineageTag: f12337eb-69cc-455e-9acc-ca3e5d83999b
+		summarizeBy: none
+		sourceColumn: order_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_key
+		dataType: string
+		lineageTag: e262682f-1a94-4ab7-9dbc-60a243f904a4
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column customer_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 879f2860-236d-4154-a479-e9c28fe73f6e
+		summarizeBy: none
+		sourceColumn: customer_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 207a6c3a-0a30-4971-a69a-5e6ce44d58d1
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column quantity
+		dataType: int64
+		formatString: 0
+		lineageTag: f50707ea-a230-46ee-8745-adf75f0a2ded
+		summarizeBy: sum
+		sourceColumn: quantity
+
+		annotation SummarizationSetBy = Automatic
+
+	column unit_price
+		dataType: double
+		lineageTag: f844d4e2-31f1-4eee-b11b-78bab660b365
+		summarizeBy: sum
+		sourceColumn: unit_price
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column total_amount
+		dataType: double
+		lineageTag: e119933f-637f-4f0b-b32b-b8b30f7901e1
+		summarizeBy: sum
+		sourceColumn: total_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column warehouse_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 34d7204a-76be-45a9-9aa2-f6be89ea6b56
+		summarizeBy: sum
+		sourceColumn: warehouse_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column created_at
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 6b8c73b0-388c-45cc-bba8-da9071459bce
+		summarizeBy: none
+		sourceColumn: created_at
+
+		variation Variation
+			isDefault
+			relationship: c84a3406-8b9e-4846-a59d-a214e80a01c8
+			defaultHierarchy: LocalDateTable_4cb5782f-d447-47bd-9df0-8f2f95c4dadc.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'dw fact_sales' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(LocalDB)\MSSQLLocalDB", "DatawareHouseHubSupplyChain"),
+				    dw_fact_sales = Source{[Schema="dw",Item="fact_sales"]}[Data]
+				in
+				    dw_fact_sales
+
+	annotation PBI_ResultType = Table
+

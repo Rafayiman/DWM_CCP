@@ -10,7 +10,7 @@ import logging
 
 # Database configuration
 DATABASE_CONFIG = {
-    'server': 'A-RAFAY\\SQLEXPRESS',
+    'server': '(LocalDB)\\MSSQLLocalDB',
     'database': 'SupplyChainDatabase',
     'driver': 'ODBC Driver 17 for SQL Server',
     'trusted_connection': 'yes'

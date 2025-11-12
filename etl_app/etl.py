@@ -27,6 +27,20 @@ class ETLResult:
     duration_seconds: float
     errors: List[str] = None
 
+# Job status tracking
+@dataclass
+class ETLJobStatus:
+    job_id: str
+    status: str  # "running", "completed", "failed"
+    source: str
+    started_at: float
+    completed_at: Optional[float] = None
+    records_processed: Optional[Dict[str, int]] = None
+    records_skipped: Optional[Dict[str, int]] = None
+    duration_seconds: Optional[float] = None
+    errors: Optional[List[str]] = None
+    validate_only: bool = False
+
 # Data source interface
 class DataSource(Protocol):
     def extract_data(self) -> Dict[str, List[Dict[str, Any]]]:
@@ -39,6 +53,10 @@ class DataSource(Protocol):
 
 # Simple in-memory cache to track recent ETL jobs (used by pipeline class)
 _recent_etl_jobs = {}
+
+# Job status tracking - stores job_id -> ETLJobStatus
+_etl_job_statuses: Dict[str, ETLJobStatus] = {}
+_last_etl_job_id: Optional[str] = None
 
 BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.yaml")
@@ -63,6 +81,60 @@ def load_config():
     except Exception as e:
         logger.error(f"Failed to load configuration: {str(e)}")
         raise
+
+# ========================================================================
+# Job Status Management
+# ========================================================================
+
+def get_job_status(job_id: str) -> Optional[ETLJobStatus]:
+    """Get status of a specific ETL job"""
+    return _etl_job_statuses.get(job_id)
+
+def get_last_job_status() -> Optional[ETLJobStatus]:
+    """Get status of the last ETL job"""
+    if _last_etl_job_id:
+        return _etl_job_statuses.get(_last_etl_job_id)
+    return None
+
+def get_all_job_statuses() -> Dict[str, ETLJobStatus]:
+    """Get all ETL job statuses"""
+    return _etl_job_statuses.copy()
+
+def _update_job_status(job_id: str, status: str, **kwargs):
+    """Update job status (internal use)"""
+    global _last_etl_job_id
+    
+    if job_id in _etl_job_statuses:
+        job_status = _etl_job_statuses[job_id]
+        job_status.status = status
+        for key, value in kwargs.items():
+            if hasattr(job_status, key):
+                setattr(job_status, key, value)
+    
+    _last_etl_job_id = job_id
+
+def _create_job_status(job_id: str, source: str, validate_only: bool = False) -> ETLJobStatus:
+    """Create new job status (internal use)"""
+    global _last_etl_job_id
+    
+    job_status = ETLJobStatus(
+        job_id=job_id,
+        status="running",
+        source=source,
+        started_at=time.time(),
+        validate_only=validate_only
+    )
+    _etl_job_statuses[job_id] = job_status
+    _last_etl_job_id = job_id
+    
+    # Keep only last 50 jobs to prevent memory bloat
+    if len(_etl_job_statuses) > 50:
+        oldest_jobs = sorted(_etl_job_statuses.keys(), 
+                           key=lambda k: _etl_job_statuses[k].started_at)[:10]
+        for old_job_id in oldest_jobs:
+            del _etl_job_statuses[old_job_id]
+    
+    return job_status
 
 # ========================================================================
 # Data Source Handlers
@@ -661,8 +733,16 @@ def run_etl(source: str = "csv", tables: list = None, validate_only: bool = Fals
         job_id: Optional job identifier for logging
         api_endpoint: For api_individual, specify the endpoint type ("customers", "products", "sales")
     """
+    # Generate job ID if not provided
+    if not job_id:
+        import uuid
+        job_id = str(uuid.uuid4())
+    
+    # Create job status tracker
+    _create_job_status(job_id, source, validate_only)
+    
     try:
-        logger.info(f"🚀 Starting ETL process (Job ID: {job_id or 'auto-generated'})")
+        logger.info(f"🚀 Starting ETL process (Job ID: {job_id})")
         logger.info(f"📂 Source type: {source}")
         logger.info(f"🔍 Validate only: {validate_only}")
         
@@ -716,6 +796,17 @@ def run_etl(source: str = "csv", tables: list = None, validate_only: bool = Fals
         # Run the pipeline
         result = pipeline.run(data_source, validate_only)
         
+        # Update job status
+        _update_job_status(
+            job_id,
+            status="completed" if result.success else "failed",
+            completed_at=time.time(),
+            records_processed=result.records_processed,
+            records_skipped=result.records_skipped,
+            duration_seconds=result.duration_seconds,
+            errors=result.errors
+        )
+        
         # Log results
         if result.success:
             logger.info("📊 ETL Results Summary:")
@@ -745,7 +836,17 @@ def run_etl(source: str = "csv", tables: list = None, validate_only: bool = Fals
         return result
         
     except Exception as e:
-        logger.error(f"💥 ETL orchestration failed: {str(e)}")
+        error_msg = f"ETL orchestration failed: {str(e)}"
+        logger.error(f"💥 {error_msg}")
+        
+        # Update job status to failed
+        _update_job_status(
+            job_id,
+            status="failed",
+            completed_at=time.time(),
+            errors=[error_msg]
+        )
+        
         raise
 
 

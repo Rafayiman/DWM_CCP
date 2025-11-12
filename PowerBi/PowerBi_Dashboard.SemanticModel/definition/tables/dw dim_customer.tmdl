@@ -1,0 +1,93 @@
+table 'dw dim_customer'
+	lineageTag: 73444121-d027-474b-b6cc-8cd4d09dcf3d
+
+	column customer_key
+		dataType: int64
+		formatString: 0
+		lineageTag: a2bc583c-e63c-46ae-969b-5e46d90311f4
+		summarizeBy: none
+		sourceColumn: customer_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column customer_id
+		dataType: string
+		lineageTag: e35cccd4-9297-4f5b-b43a-5b4e09b86721
+		summarizeBy: none
+		sourceColumn: customer_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column name
+		dataType: string
+		lineageTag: 6f228792-2bfd-4f74-bee6-5623b96da4e2
+		summarizeBy: none
+		sourceColumn: name
+
+		annotation SummarizationSetBy = Automatic
+
+	column industry
+		dataType: string
+		lineageTag: b192700a-ce56-4992-b2ae-9835da4422fb
+		summarizeBy: none
+		sourceColumn: industry
+
+		annotation SummarizationSetBy = Automatic
+
+	column country
+		dataType: string
+		lineageTag: a8bfd4ee-99ec-4fe2-a601-6048c0148eb4
+		summarizeBy: none
+		sourceColumn: country
+
+		annotation SummarizationSetBy = Automatic
+
+	column state
+		dataType: string
+		lineageTag: e90293be-3f0b-4826-ab9a-ef381015aa63
+		summarizeBy: none
+		sourceColumn: state
+
+		annotation SummarizationSetBy = Automatic
+
+	column city
+		dataType: string
+		lineageTag: 5e737af1-7b7d-4096-be2b-28cd9155a14d
+		summarizeBy: none
+		sourceColumn: city
+
+		annotation SummarizationSetBy = Automatic
+
+	column postal_code
+		dataType: string
+		lineageTag: c33a270d-05a6-403f-9067-35a511169c56
+		summarizeBy: none
+		sourceColumn: postal_code
+
+		annotation SummarizationSetBy = Automatic
+
+	column created_date
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 748d1c74-302f-4463-93e6-7f6279eff2e9
+		summarizeBy: none
+		sourceColumn: created_date
+
+		variation Variation
+			isDefault
+			relationship: 0c1290fa-2097-4480-91d4-998f9e173b76
+			defaultHierarchy: LocalDateTable_afd41611-8d4c-4974-bcb1-a249c129f7f3.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'dw dim_customer' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(LocalDB)\MSSQLLocalDB", "DatawareHouseHubSupplyChain"),
+				    dw_dim_customer = Source{[Schema="dw",Item="dim_customer"]}[Data]
+				in
+				    dw_dim_customer
+
+	annotation PBI_ResultType = Table
+
