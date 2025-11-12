@@ -40,7 +40,7 @@ class HealthResponse(BaseModel):
 class ETLRequest(BaseModel):
     source: str = Field(
         default="csv", 
-        description="Data source type: csv, parquet, api, oltp_sales, oltp_customers",
+        description="Data source type: csv, parquet, api",
         example="csv"
     )
     tables: Optional[List[str]] = Field(
@@ -51,14 +51,6 @@ class ETLRequest(BaseModel):
     validate_only: bool = Field(
         default=False,
         description="Only validate data without loading"
-    )
-    oltp_query: Optional[str] = Field(
-        default=None,
-        description="Custom SQL query for OLTP extraction (optional)"
-    )
-    incremental: bool = Field(
-        default=False,
-        description="Incremental load (only new/changed records)"
     )
 
 class WarehouseStatsResponse(BaseModel):
@@ -79,13 +71,9 @@ class WarehouseStatsResponse(BaseModel):
     - `csv`: Load from CSV files in sample_data directory
     - `parquet`: Load from Parquet files  
     - `api`: Load from external API endpoints
-    - `oltp_sales`: Extract sales data from OLTP system
-    - `oltp_customers`: Extract customer data from OLTP system
     
     **Options:**
     - `validate_only`: Test extraction/transformation without loading
-    - `incremental`: Load only new/changed records (for OLTP sources)
-    - `oltp_query`: Custom SQL for OLTP extraction
     """,
     tags=["ETL"]
 )
@@ -102,14 +90,12 @@ async def run_etl(
         source=request.source,
         tables=request.tables,
         validate_only=request.validate_only,
-        job_id=job_id,
-        oltp_query=request.oltp_query,
-        incremental=request.incremental
+        job_id=job_id
     )
     
     return ETLResponse(
         status="started",
-        message=f"ETL process initiated for source: {request.source} (incremental: {request.incremental})",
+        message=f"ETL process initiated for source: {request.source}",
         job_id=job_id
     )
 

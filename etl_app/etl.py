@@ -117,153 +117,7 @@ def extract_api(url: str, timeout: int = 30) -> pd.DataFrame:
         raise
 
 
-def build_oltp_url(oltp_config: dict) -> str:
-    """Build OLTP connection URL"""
-    try:
-        driver = oltp_config.get("driver", "ODBC Driver 17 for SQL Server")
-        server = oltp_config["server"]
-        database = oltp_config["database"]
-        user = oltp_config.get("username")
-        password = oltp_config.get("password")
-        trusted = oltp_config.get("trusted_connection", False)
 
-        if not server or not database:
-            raise ValueError("Server and database are required in OLTP configuration")
-
-        if trusted:
-            url = f"mssql+pyodbc://{server}/{database}?driver={driver.replace(' ', '+')}&trusted_connection=yes"
-        else:
-            if not user:
-                raise ValueError("Username required when not using trusted connection")
-            url = f"mssql+pyodbc://{user}:{password}@{server}/{database}?driver={driver.replace(' ', '+')}"
-        
-        logger.info(f"Built OLTP connection URL for server: {server}, database: {database}")
-        return url
-        
-    except Exception as e:
-        logger.error(f"Failed to build OLTP connection URL: {str(e)}")
-        raise
-
-
-def extract_oltp_sales(config: dict, query: str = None, incremental: bool = False) -> pd.DataFrame:
-    """Extract sales data from OLTP system"""
-    try:
-        # Use separate OLTP connection config or fallback to main SQL Server
-        oltp_config = config.get('oltp_sales', config['sql_server'])
-        oltp_engine = create_engine(build_oltp_url(oltp_config))
-        
-        # Default query for sales transactions
-        if query is None:
-            if incremental:
-                # Incremental load - last 7 days
-                default_query = """
-                    SELECT TOP 25
-                        CONCAT('OLTP', RIGHT('00000' + CAST(ROW_NUMBER() OVER (ORDER BY NEWID()) as VARCHAR), 5)) as order_id,
-                        CAST(DATEADD(day, -ABS(CHECKSUM(NEWID())) % 7, GETDATE()) as DATE) as order_date,
-                        CONCAT('CUST', RIGHT('0000' + CAST((ABS(CHECKSUM(NEWID())) % 10) + 1 as VARCHAR), 4)) as customer_id,
-                        CONCAT('PROD', RIGHT('000' + CAST((ABS(CHECKSUM(NEWID())) % 5) + 1 as VARCHAR), 3)) as product_id,
-                        (ABS(CHECKSUM(NEWID())) % 10) + 1 as qty,
-                        CAST((ABS(CHECKSUM(NEWID())) % 500) + 10.0 as DECIMAL(10,2)) as unit_price,
-                        'WH1' as warehouse
-                    FROM sys.objects
-                """
-            else:
-                # Full load - simulated historical data
-                default_query = """
-                    SELECT TOP 75
-                        CONCAT('OLTP', RIGHT('00000' + CAST(ROW_NUMBER() OVER (ORDER BY NEWID()) as VARCHAR), 5)) as order_id,
-                        CAST(DATEADD(day, -ABS(CHECKSUM(NEWID())) % 90, GETDATE()) as DATE) as order_date,
-                        CONCAT('CUST', RIGHT('0000' + CAST((ABS(CHECKSUM(NEWID())) % 10) + 1 as VARCHAR), 4)) as customer_id,
-                        CONCAT('PROD', RIGHT('000' + CAST((ABS(CHECKSUM(NEWID())) % 5) + 1 as VARCHAR), 3)) as product_id,
-                        (ABS(CHECKSUM(NEWID())) % 10) + 1 as qty,
-                        CAST((ABS(CHECKSUM(NEWID())) % 500) + 10.0 as DECIMAL(10,2)) as unit_price,
-                        'WH1' as warehouse
-                    FROM sys.objects
-                """
-        else:
-            default_query = query
-        
-        # Execute query
-        with oltp_engine.connect() as conn:
-            df = pd.read_sql(text(default_query), conn)
-            
-        logger.info(f"Extracted {len(df)} sales records from OLTP system")
-        return df
-        
-    except Exception as e:
-        logger.error(f"OLTP sales extraction failed: {str(e)}")
-        # Fallback to empty DataFrame to prevent pipeline failure
-        logger.warning("Falling back to empty DataFrame for OLTP sales")
-        return pd.DataFrame()
-
-
-def extract_oltp_customers(config: dict, query: str = None, incremental: bool = False) -> pd.DataFrame:
-    """Extract customer data from OLTP system"""
-    try:
-        # Use separate OLTP connection config or fallback to main SQL Server
-        oltp_config = config.get('oltp_customers', config['sql_server'])
-        oltp_engine = create_engine(build_oltp_url(oltp_config))
-        
-        # Default query for customer data
-        if query is None:
-            if incremental:
-                # Incremental - new customers only
-                default_query = """
-                    SELECT TOP 5
-                        CONCAT('CUST', RIGHT('0000' + CAST(ROW_NUMBER() OVER (ORDER BY NEWID()) as VARCHAR), 4)) as customer_id,
-                        CONCAT('New Customer ', ROW_NUMBER() OVER (ORDER BY NEWID())) as name,
-                        'Technology' as industry,
-                        'USA' as country,
-                        CASE (ABS(CHECKSUM(NEWID())) % 5)
-                            WHEN 0 THEN 'CA'
-                            WHEN 1 THEN 'TX' 
-                            WHEN 2 THEN 'NY'
-                            WHEN 3 THEN 'FL'
-                            ELSE 'IL'
-                        END as state,
-                        CONCAT('City ', ROW_NUMBER() OVER (ORDER BY NEWID())) as city,
-                        GETDATE() as created_date
-                    FROM sys.objects
-                """
-            else:
-                # Full load - all customers
-                default_query = """
-                    SELECT TOP 15
-                        CONCAT('OLTP_CUST', RIGHT('0000' + CAST(ROW_NUMBER() OVER (ORDER BY NEWID()) as VARCHAR), 4)) as customer_id,
-                        CONCAT('OLTP Customer ', ROW_NUMBER() OVER (ORDER BY NEWID())) as name,
-                        CASE (ABS(CHECKSUM(NEWID())) % 4)
-                            WHEN 0 THEN 'Manufacturing'
-                            WHEN 1 THEN 'Retail' 
-                            WHEN 2 THEN 'Healthcare'
-                            ELSE 'Technology'
-                        END as industry,
-                        'USA' as country,
-                        CASE (ABS(CHECKSUM(NEWID())) % 5)
-                            WHEN 0 THEN 'CA'
-                            WHEN 1 THEN 'TX' 
-                            WHEN 2 THEN 'NY'
-                            WHEN 3 THEN 'FL'
-                            ELSE 'IL'
-                        END as state,
-                        CONCAT('OLTP City ', ROW_NUMBER() OVER (ORDER BY NEWID())) as city,
-                        DATEADD(day, -ABS(CHECKSUM(NEWID())) % 365, GETDATE()) as created_date
-                    FROM sys.objects
-                """
-        else:
-            default_query = query
-        
-        # Execute query
-        with oltp_engine.connect() as conn:
-            df = pd.read_sql(text(default_query), conn)
-            
-        logger.info(f"Extracted {len(df)} customers from OLTP system")
-        return df
-        
-    except Exception as e:
-        logger.error(f"OLTP customer extraction failed: {str(e)}")
-        # Fallback to empty DataFrame to prevent pipeline failure
-        logger.warning("Falling back to empty DataFrame for OLTP customers")
-        return pd.DataFrame()
 
 
 def get_engine(config: dict):
@@ -384,7 +238,7 @@ def load_to_sqlserver(df: pd.DataFrame, table_name: str, config: dict):
     df.to_sql(table_name, con=engine, schema="dw", if_exists="append", index=False)
 
 
-def run_etl(source: str = "csv", tables: list = None, validate_only: bool = False, job_id: str = None, oltp_query: str = None, incremental: bool = False):
+def run_etl(source: str = "csv", tables: list = None, validate_only: bool = False, job_id: str = None):
     """Run ETL process with comprehensive error handling and multiple data sources"""
     start_time = pd.Timestamp.now()
     
@@ -392,7 +246,6 @@ def run_etl(source: str = "csv", tables: list = None, validate_only: bool = Fals
         logger.info(f"🚀 Starting ETL process (Job ID: {job_id})")
         logger.info(f"📂 Source: {source}")
         logger.info(f"🔍 Validate only: {validate_only}")
-        logger.info(f"⚡ Incremental: {incremental}")
         
         cfg = load_config()
         sample_dir = cfg.get("etl", {}).get("sample_data_dir", "sample_data")
@@ -439,41 +292,6 @@ def run_etl(source: str = "csv", tables: list = None, validate_only: bool = Fals
                 df['qty'] = (df.index % 10) + 1
                 df['unit_price'] = (df.index + 1) * 10.0
                 df = df[['order_id', 'order_date', 'customer_id', 'product_id', 'qty', 'unit_price']]
-                
-            elif source == "oltp_sales":
-                logger.info(f"📊 Processing OLTP sales data (incremental: {incremental})")
-                df = extract_oltp_sales(cfg, query=oltp_query, incremental=incremental)
-                if df.empty:
-                    logger.warning("⚠️ No data returned from OLTP sales extraction")
-                    return
-                    
-            elif source == "oltp_customers":
-                logger.info(f"📊 Processing OLTP customer data (incremental: {incremental})")
-                df = extract_oltp_customers(cfg, query=oltp_query, incremental=incremental)
-                if df.empty:
-                    logger.warning("⚠️ No data returned from OLTP customer extraction")
-                    return
-                
-                # Load customer dimension directly for OLTP customers
-                if not validate_only:
-                    # Check for existing customers and only insert new ones
-                    engine = get_engine(cfg)
-                    with engine.connect() as conn:
-                        existing_customers = pd.read_sql("SELECT customer_id FROM dw.dim_customer", conn)
-                        if not existing_customers.empty:
-                            new_customers = df[~df['customer_id'].isin(existing_customers['customer_id'])]
-                        else:
-                            new_customers = df
-                            
-                        if not new_customers.empty:
-                            new_customers.to_sql('dim_customer', con=engine, schema='dw', if_exists='append', index=False)
-                            logger.info(f"✅ Loaded {len(new_customers)} new customers from OLTP")
-                        else:
-                            logger.info("ℹ️ No new customers to load")
-                
-                duration = (pd.Timestamp.now() - start_time).total_seconds()
-                logger.info(f"🎉 OLTP customer ETL completed successfully in {duration:.2f} seconds!")
-                return  # Exit for customer-only processing
                 
             else:
                 raise ValueError(f"Unknown source type: {source}")
