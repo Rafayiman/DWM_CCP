@@ -1,10 +1,10 @@
 table 'dw dim_product'
-	lineageTag: 3cb18bf0-e619-4951-9afb-94d7aa00075c
+	lineageTag: ccaef9a3-05cd-4451-8228-17bf1cbc13d6
 
 	column product_key
 		dataType: int64
 		formatString: 0
-		lineageTag: 388b437e-c07a-434b-8e98-31a0e91baf8a
+		lineageTag: e10fe294-1779-4683-b7bf-4307586eafb0
 		summarizeBy: none
 		sourceColumn: product_key
 
@@ -12,7 +12,7 @@ table 'dw dim_product'
 
 	column product_id
 		dataType: string
-		lineageTag: b148bd24-6d62-4efa-987b-0b0a59d98d34
+		lineageTag: 6f401264-b2fc-4884-99f7-cd1948e55b58
 		summarizeBy: none
 		sourceColumn: product_id
 
@@ -20,7 +20,7 @@ table 'dw dim_product'
 
 	column name
 		dataType: string
-		lineageTag: 3cd9e337-7130-48c0-b7a2-568851d4ee7c
+		lineageTag: 4882dc98-7210-4a09-ac4c-ca73b4e485d8
 		summarizeBy: none
 		sourceColumn: name
 
@@ -28,7 +28,7 @@ table 'dw dim_product'
 
 	column category
 		dataType: string
-		lineageTag: 08fc2a6f-8aac-46ee-94d1-f6c68b0f777a
+		lineageTag: 44e6da65-dc0d-4554-9443-a20d826eb588
 		summarizeBy: none
 		sourceColumn: category
 
@@ -36,7 +36,7 @@ table 'dw dim_product'
 
 	column subcategory
 		dataType: string
-		lineageTag: 63669cd2-cfbb-43ab-a468-65e3fd164676
+		lineageTag: 6509f6fe-0d4d-4f4e-9ff7-1dbc18f45934
 		summarizeBy: none
 		sourceColumn: subcategory
 
@@ -44,7 +44,7 @@ table 'dw dim_product'
 
 	column unit_price
 		dataType: double
-		lineageTag: 7c592f3f-833d-432f-8d73-aa9b587003eb
+		lineageTag: db125100-5b96-431b-8073-7e64336db27e
 		summarizeBy: none
 		sourceColumn: unit_price
 
@@ -56,10 +56,9 @@ table 'dw dim_product'
 		mode: import
 		source =
 				let
-				    Source = Sql.Database("(LocalDB)\MSSQLLocalDB", "DatawareHouseHubSupplyChain"),
-				    dw_dim_product = Source{[Schema="dw",Item="dim_product"]}[Data]
+				    Source = Sql.Databases("(LocalDB)\MSSQLLocalDB"),
+				    DatawareHouseHubSupplyChain = Source{[Name="DatawareHouseHubSupplyChain"]}[Data],
+				    dw_dim_product = DatawareHouseHubSupplyChain{[Schema="dw",Item="dim_product"]}[Data]
 				in
 				    dw_dim_product
-
-	annotation PBI_ResultType = Table
 

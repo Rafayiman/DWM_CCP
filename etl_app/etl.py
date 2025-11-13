@@ -5,18 +5,11 @@ from sqlalchemy import create_engine, text
 import logging
 import time
 from typing import Dict, List, Any, Optional, Protocol
-from enum import Enum
 from dataclasses import dataclass
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-# Data source types
-class DataSourceType(Enum):
-    CSV = "csv"
-    API_BULK = "api_bulk"
-    API_INDIVIDUAL = "api_individual"
 
 # Data result structure
 @dataclass
@@ -50,9 +43,6 @@ class DataSource(Protocol):
     def get_source_name(self) -> str:
         """Get source identifier for logging"""
         ...
-
-# Simple in-memory cache to track recent ETL jobs (used by pipeline class)
-_recent_etl_jobs = {}
 
 # Job status tracking - stores job_id -> ETLJobStatus
 _etl_job_statuses: Dict[str, ETLJobStatus] = {}

@@ -1,10 +1,10 @@
 table 'dw dim_customer'
-	lineageTag: 73444121-d027-474b-b6cc-8cd4d09dcf3d
+	lineageTag: 731ecc9c-0bb1-4b39-af19-35daa9a3329a
 
 	column customer_key
 		dataType: int64
 		formatString: 0
-		lineageTag: a2bc583c-e63c-46ae-969b-5e46d90311f4
+		lineageTag: c263856d-1e22-4193-bcde-5a931e9f0c2e
 		summarizeBy: none
 		sourceColumn: customer_key
 
@@ -12,7 +12,7 @@ table 'dw dim_customer'
 
 	column customer_id
 		dataType: string
-		lineageTag: e35cccd4-9297-4f5b-b43a-5b4e09b86721
+		lineageTag: 98f87c73-a8ce-41a3-a733-50a70a17bf59
 		summarizeBy: none
 		sourceColumn: customer_id
 
@@ -20,7 +20,7 @@ table 'dw dim_customer'
 
 	column name
 		dataType: string
-		lineageTag: 6f228792-2bfd-4f74-bee6-5623b96da4e2
+		lineageTag: 8a02e51f-9a8c-45db-961b-b70e140a5d4d
 		summarizeBy: none
 		sourceColumn: name
 
@@ -28,7 +28,7 @@ table 'dw dim_customer'
 
 	column industry
 		dataType: string
-		lineageTag: b192700a-ce56-4992-b2ae-9835da4422fb
+		lineageTag: b14e4af1-e2d0-4ccd-b321-4c634c4c0b01
 		summarizeBy: none
 		sourceColumn: industry
 
@@ -36,7 +36,7 @@ table 'dw dim_customer'
 
 	column country
 		dataType: string
-		lineageTag: a8bfd4ee-99ec-4fe2-a601-6048c0148eb4
+		lineageTag: d0a679c5-b0cd-4e65-8304-a101f40f6320
 		summarizeBy: none
 		sourceColumn: country
 
@@ -44,7 +44,7 @@ table 'dw dim_customer'
 
 	column state
 		dataType: string
-		lineageTag: e90293be-3f0b-4826-ab9a-ef381015aa63
+		lineageTag: 030fcedd-3f22-4fe2-9f73-a71b09013a4b
 		summarizeBy: none
 		sourceColumn: state
 
@@ -52,7 +52,7 @@ table 'dw dim_customer'
 
 	column city
 		dataType: string
-		lineageTag: 5e737af1-7b7d-4096-be2b-28cd9155a14d
+		lineageTag: d532ae3d-059f-4ffe-b2eb-f29fc712fd5b
 		summarizeBy: none
 		sourceColumn: city
 
@@ -60,7 +60,7 @@ table 'dw dim_customer'
 
 	column postal_code
 		dataType: string
-		lineageTag: c33a270d-05a6-403f-9067-35a511169c56
+		lineageTag: e460bfd8-6b02-488d-b9b6-dbef99b7c4da
 		summarizeBy: none
 		sourceColumn: postal_code
 
@@ -69,14 +69,14 @@ table 'dw dim_customer'
 	column created_date
 		dataType: dateTime
 		formatString: General Date
-		lineageTag: 748d1c74-302f-4463-93e6-7f6279eff2e9
+		lineageTag: c63d5eb1-ce10-4393-93f4-5b04bba5b094
 		summarizeBy: none
 		sourceColumn: created_date
 
 		variation Variation
 			isDefault
-			relationship: 0c1290fa-2097-4480-91d4-998f9e173b76
-			defaultHierarchy: LocalDateTable_afd41611-8d4c-4974-bcb1-a249c129f7f3.'Date Hierarchy'
+			relationship: 9571c092-6dc5-4312-8c81-bd325d2d7f40
+			defaultHierarchy: LocalDateTable_9fd84ea2-2f61-48f6-a366-f4e00b0b9b8a.'Date Hierarchy'
 
 		annotation SummarizationSetBy = Automatic
 
@@ -84,10 +84,9 @@ table 'dw dim_customer'
 		mode: import
 		source =
 				let
-				    Source = Sql.Database("(LocalDB)\MSSQLLocalDB", "DatawareHouseHubSupplyChain"),
-				    dw_dim_customer = Source{[Schema="dw",Item="dim_customer"]}[Data]
+				    Source = Sql.Databases("(LocalDB)\MSSQLLocalDB"),
+				    DatawareHouseHubSupplyChain = Source{[Name="DatawareHouseHubSupplyChain"]}[Data],
+				    dw_dim_customer = DatawareHouseHubSupplyChain{[Schema="dw",Item="dim_customer"]}[Data]
 				in
 				    dw_dim_customer
-
-	annotation PBI_ResultType = Table
 

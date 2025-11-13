@@ -1,22 +1,39 @@
-relationship 0c1290fa-2097-4480-91d4-998f9e173b76
+relationship 9571c092-6dc5-4312-8c81-bd325d2d7f40
 	joinOnDateBehavior: datePartOnly
 	fromColumn: 'dw dim_customer'.created_date
-	toColumn: LocalDateTable_afd41611-8d4c-4974-bcb1-a249c129f7f3.Date
+	toColumn: LocalDateTable_9fd84ea2-2f61-48f6-a366-f4e00b0b9b8a.Date
 
-relationship c84a3406-8b9e-4846-a59d-a214e80a01c8
+relationship b64fe63d-9faa-411a-9d13-24c3b5b239e2
+	joinOnDateBehavior: datePartOnly
+	fromColumn: 'dw dim_date'.full_date
+	toColumn: LocalDateTable_2852ac36-d916-4556-aef1-1473c240eb48.Date
+
+relationship f3bf2467-a864-4fc6-94d4-7ef85de2b862
 	joinOnDateBehavior: datePartOnly
 	fromColumn: 'dw fact_sales'.created_at
-	toColumn: LocalDateTable_4cb5782f-d447-47bd-9df0-8f2f95c4dadc.Date
+	toColumn: LocalDateTable_164433eb-b851-4b0f-b33d-bc99df203cdc.Date
 
-relationship AutoDetected_2189529b-d72b-4bdd-b36c-f6696631029d
+relationship 9cc6c4b1-823f-41a8-b852-1b1bf3f86e4f
 	fromColumn: 'dw fact_sales'.customer_key
 	toColumn: 'dw dim_customer'.customer_key
 
-relationship AutoDetected_dd694e5c-c358-471c-b010-9b77d5557700
+	annotation PBI_IsFromSource = FS
+
+relationship c43b3d2d-e67f-4ff2-8750-33d0f6b9ea6e
+	fromColumn: 'dw fact_sales'.warehouse_key
+	toColumn: 'dw dim_location'.location_key
+
+	annotation PBI_IsFromSource = FS
+
+relationship c8b801a5-fcf1-4a3b-9df9-aa48fe27c5f4
+	fromColumn: 'dw fact_sales'.date_key
+	toColumn: 'dw dim_date'.date_key
+
+	annotation PBI_IsFromSource = FS
+
+relationship b91d6592-8de4-4510-9028-b9be5be82d05
 	fromColumn: 'dw fact_sales'.product_key
 	toColumn: 'dw dim_product'.product_key
 
-relationship AutoDetected_warehouse_location
-	fromColumn: 'dw fact_sales'.warehouse_key
-	toColumn: 'dw dim_location'.location_key
+	annotation PBI_IsFromSource = FS
 

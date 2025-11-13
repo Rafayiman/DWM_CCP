@@ -1,0 +1,91 @@
+table 'dw dim_date'
+	lineageTag: e5b29b3a-af9a-4934-bb3c-6daeff6103d0
+
+	column date_key
+		dataType: string
+		lineageTag: df251b24-6dd3-4566-aead-eea13f96f0e5
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column full_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: c221bfc4-0e0f-494b-9c15-3395efe176ff
+		summarizeBy: none
+		sourceColumn: full_date
+
+		variation Variation
+			isDefault
+			relationship: b64fe63d-9faa-411a-9d13-24c3b5b239e2
+			defaultHierarchy: LocalDateTable_2852ac36-d916-4556-aef1-1473c240eb48.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column year
+		dataType: int64
+		formatString: 0
+		lineageTag: 5ef006ba-9bab-48d4-b5a6-fb10cc9731d3
+		summarizeBy: sum
+		sourceColumn: year
+
+		annotation SummarizationSetBy = Automatic
+
+	column quarter
+		dataType: int64
+		formatString: 0
+		lineageTag: e6ecee23-d4e3-4bea-a48c-fe006ce0e838
+		summarizeBy: sum
+		sourceColumn: quarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column month
+		dataType: int64
+		formatString: 0
+		lineageTag: de4c626c-5185-4041-b916-f60cd4cb1618
+		summarizeBy: sum
+		sourceColumn: month
+
+		annotation SummarizationSetBy = Automatic
+
+	column day
+		dataType: int64
+		formatString: 0
+		lineageTag: 0a55dbdd-ef83-49f0-b418-8d94b7631625
+		summarizeBy: sum
+		sourceColumn: day
+
+		annotation SummarizationSetBy = Automatic
+
+	column day_of_week
+		dataType: int64
+		formatString: 0
+		lineageTag: d94c8e87-a7d0-49b4-8cb3-2f0575d4ced3
+		summarizeBy: sum
+		sourceColumn: day_of_week
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_weekend
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: f2b426a9-1549-4ae9-ad17-7883029bc083
+		summarizeBy: none
+		sourceColumn: is_weekend
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'dw dim_date' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Databases("(LocalDB)\MSSQLLocalDB"),
+				    DatawareHouseHubSupplyChain = Source{[Name="DatawareHouseHubSupplyChain"]}[Data],
+				    dw_dim_date = DatawareHouseHubSupplyChain{[Schema="dw",Item="dim_date"]}[Data]
+				in
+				    dw_dim_date
+

@@ -1,18 +1,18 @@
 table 'dw dim_location'
-	lineageTag: 45b26ae0-50a5-4725-aec0-194e02838840
+	lineageTag: 2b80cca7-19d6-4f50-a6c3-36dfee1914a2
 
 	column location_key
 		dataType: int64
 		formatString: 0
-		lineageTag: ea087f56-433d-44dc-924d-308455aa9d8a
-		summarizeBy: sum
+		lineageTag: a179096a-66ac-4e92-9e61-c83853424925
+		summarizeBy: none
 		sourceColumn: location_key
 
 		annotation SummarizationSetBy = Automatic
 
 	column location_id
 		dataType: string
-		lineageTag: f300d59f-631a-4b06-9f95-1f1e273f3a9c
+		lineageTag: 6b4d220f-1094-4d0c-9ee1-c1ec6c14bf92
 		summarizeBy: none
 		sourceColumn: location_id
 
@@ -20,7 +20,7 @@ table 'dw dim_location'
 
 	column name
 		dataType: string
-		lineageTag: ad46e2d0-27c1-4b31-a64b-2ab79414ece7
+		lineageTag: a28b9c18-5338-42d3-a831-452794595612
 		summarizeBy: none
 		sourceColumn: name
 
@@ -28,7 +28,7 @@ table 'dw dim_location'
 
 	column address
 		dataType: string
-		lineageTag: 4796af11-6a0a-4ce4-9007-23002459d7c8
+		lineageTag: d41ea0f2-dcc2-44b5-a729-88141b6b6845
 		summarizeBy: none
 		sourceColumn: address
 
@@ -36,7 +36,7 @@ table 'dw dim_location'
 
 	column country
 		dataType: string
-		lineageTag: eac5fefa-4055-4fee-9ff0-bb10b1f9d6f7
+		lineageTag: 851dec3c-c608-4592-9c5c-09c95e6a1f0e
 		summarizeBy: none
 		sourceColumn: country
 
@@ -44,7 +44,7 @@ table 'dw dim_location'
 
 	column state
 		dataType: string
-		lineageTag: 756d832d-5a55-4115-a17a-cc4c655bc2d4
+		lineageTag: a2b6f7f8-11a0-4abc-96cb-de60161d17e2
 		summarizeBy: none
 		sourceColumn: state
 
@@ -52,7 +52,7 @@ table 'dw dim_location'
 
 	column city
 		dataType: string
-		lineageTag: b5a820df-92ae-4fba-a9f0-1695f3a4c287
+		lineageTag: 9d760ef3-7180-4bac-a805-b8d2ebcccba6
 		summarizeBy: none
 		sourceColumn: city
 

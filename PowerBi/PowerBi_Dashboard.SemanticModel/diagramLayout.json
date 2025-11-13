@@ -10,11 +10,11 @@
       "nodes": [
         {
           "location": {
-            "x": 1704.7661000293874,
-            "y": -45.71117448996128
+            "x": 618.314129391268,
+            "y": 525.65250231340906
           },
           "nodeIndex": "dw dim_customer",
-          "nodeLineageTag": "73444121-d027-474b-b6cc-8cd4d09dcf3d",
+          "nodeLineageTag": "731ecc9c-0bb1-4b39-af19-35daa9a3329a",
           "size": {
             "height": 296,
             "width": 234
@@ -23,11 +23,37 @@
         },
         {
           "location": {
-            "x": 1136.3830500146937,
-            "y": 20.273936289637675
+            "x": 618.33319568845013,
+            "y": -50
+          },
+          "nodeIndex": "dw dim_date",
+          "nodeLineageTag": "e5b29b3a-af9a-4934-bb3c-6daeff6103d0",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 50.005565050070231,
+            "y": 494.25116638510212
+          },
+          "nodeIndex": "dw dim_location",
+          "nodeLineageTag": "2b80cca7-19d6-4f50-a6c3-36dfee1914a2",
+          "size": {
+            "height": 248,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 50,
+            "y": -32.4982563916318
           },
           "nodeIndex": "dw dim_product",
-          "nodeLineageTag": "3cb18bf0-e619-4951-9afb-94d7aa00075c",
+          "nodeLineageTag": "ccaef9a3-05cd-4451-8228-17bf1cbc13d6",
           "size": {
             "height": 224,
             "width": 234
@@ -36,26 +62,13 @@
         },
         {
           "location": {
-            "x": 1420.5846112078789,
-            "y": -14.866476530116188
+            "x": 334.16607223040444,
+            "y": 209.94646413098485
           },
           "nodeIndex": "dw fact_sales",
-          "nodeLineageTag": "1870c951-e1e8-4fb6-adf9-48d01d3956c3",
+          "nodeLineageTag": "304517ac-d356-48d3-97e3-58fe358bde16",
           "size": {
             "height": 300,
-            "width": 234
-          },
-          "zIndex": 0
-        },
-        {
-          "location": {
-            "x": 852.38305001469371,
-            "y": 41.42234897992256
-          },
-          "nodeIndex": "dw dim_location",
-          "nodeLineageTag": "45b26ae0-50a5-4725-aec0-194e02838840",
-          "size": {
-            "height": 248,
             "width": 234
           },
           "zIndex": 0

@@ -1,10 +1,10 @@
 table 'dw fact_sales'
-	lineageTag: 1870c951-e1e8-4fb6-adf9-48d01d3956c3
+	lineageTag: 304517ac-d356-48d3-97e3-58fe358bde16
 
 	column sale_key
 		dataType: int64
 		formatString: 0
-		lineageTag: f712705d-ca70-420a-9c83-425bc7b598fc
+		lineageTag: 1dbaa61e-52cf-4cd8-a6a4-5a1ad04fd209
 		summarizeBy: sum
 		sourceColumn: sale_key
 
@@ -12,7 +12,7 @@ table 'dw fact_sales'
 
 	column order_id
 		dataType: string
-		lineageTag: f12337eb-69cc-455e-9acc-ca3e5d83999b
+		lineageTag: f5cd2dc8-f1e8-4e8e-9bff-cdd79d6bc284
 		summarizeBy: none
 		sourceColumn: order_id
 
@@ -20,7 +20,7 @@ table 'dw fact_sales'
 
 	column date_key
 		dataType: string
-		lineageTag: e262682f-1a94-4ab7-9dbc-60a243f904a4
+		lineageTag: 4c5fad87-4a55-40cc-b848-edfbc5e279ec
 		summarizeBy: none
 		sourceColumn: date_key
 
@@ -29,7 +29,7 @@ table 'dw fact_sales'
 	column customer_key
 		dataType: int64
 		formatString: 0
-		lineageTag: 879f2860-236d-4154-a479-e9c28fe73f6e
+		lineageTag: 40e399db-6c95-4122-848a-782155ad80ec
 		summarizeBy: none
 		sourceColumn: customer_key
 
@@ -38,7 +38,7 @@ table 'dw fact_sales'
 	column product_key
 		dataType: int64
 		formatString: 0
-		lineageTag: 207a6c3a-0a30-4971-a69a-5e6ce44d58d1
+		lineageTag: 47da2eef-6d47-44bc-94f7-04aea2440a9e
 		summarizeBy: none
 		sourceColumn: product_key
 
@@ -47,7 +47,7 @@ table 'dw fact_sales'
 	column quantity
 		dataType: int64
 		formatString: 0
-		lineageTag: f50707ea-a230-46ee-8745-adf75f0a2ded
+		lineageTag: 2219f5ea-8b1e-4495-8e31-5e185291f2fd
 		summarizeBy: sum
 		sourceColumn: quantity
 
@@ -55,7 +55,7 @@ table 'dw fact_sales'
 
 	column unit_price
 		dataType: double
-		lineageTag: f844d4e2-31f1-4eee-b11b-78bab660b365
+		lineageTag: 9d0f37cb-cd7d-407e-b450-86ee5b106ead
 		summarizeBy: sum
 		sourceColumn: unit_price
 
@@ -65,7 +65,7 @@ table 'dw fact_sales'
 
 	column total_amount
 		dataType: double
-		lineageTag: e119933f-637f-4f0b-b32b-b8b30f7901e1
+		lineageTag: 346808bf-379a-41aa-8ac0-1478c78f426c
 		summarizeBy: sum
 		sourceColumn: total_amount
 
@@ -76,8 +76,8 @@ table 'dw fact_sales'
 	column warehouse_key
 		dataType: int64
 		formatString: 0
-		lineageTag: 34d7204a-76be-45a9-9aa2-f6be89ea6b56
-		summarizeBy: sum
+		lineageTag: 2f9786ac-48db-4ffd-a499-fedb3a30c75b
+		summarizeBy: none
 		sourceColumn: warehouse_key
 
 		annotation SummarizationSetBy = Automatic
@@ -85,14 +85,14 @@ table 'dw fact_sales'
 	column created_at
 		dataType: dateTime
 		formatString: General Date
-		lineageTag: 6b8c73b0-388c-45cc-bba8-da9071459bce
+		lineageTag: 0e795f2f-f93b-4260-93ad-41da451c1f32
 		summarizeBy: none
 		sourceColumn: created_at
 
 		variation Variation
 			isDefault
-			relationship: c84a3406-8b9e-4846-a59d-a214e80a01c8
-			defaultHierarchy: LocalDateTable_4cb5782f-d447-47bd-9df0-8f2f95c4dadc.'Date Hierarchy'
+			relationship: f3bf2467-a864-4fc6-94d4-7ef85de2b862
+			defaultHierarchy: LocalDateTable_164433eb-b851-4b0f-b33d-bc99df203cdc.'Date Hierarchy'
 
 		annotation SummarizationSetBy = Automatic
 
@@ -100,10 +100,9 @@ table 'dw fact_sales'
 		mode: import
 		source =
 				let
-				    Source = Sql.Database("(LocalDB)\MSSQLLocalDB", "DatawareHouseHubSupplyChain"),
-				    dw_fact_sales = Source{[Schema="dw",Item="fact_sales"]}[Data]
+				    Source = Sql.Databases("(LocalDB)\MSSQLLocalDB"),
+				    DatawareHouseHubSupplyChain = Source{[Name="DatawareHouseHubSupplyChain"]}[Data],
+				    dw_fact_sales = DatawareHouseHubSupplyChain{[Schema="dw",Item="fact_sales"]}[Data]
 				in
 				    dw_fact_sales
-
-	annotation PBI_ResultType = Table
 
