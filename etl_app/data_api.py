@@ -73,14 +73,30 @@ def fetch_products(limit: Optional[int] = None) -> List[Dict[str, Any]]:
         raise HTTPException(status_code=500, detail=f"Error fetching products: {str(e)}")
 
 def fetch_sales(limit: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Fetch sales data"""
+    """Fetch sales data with customer_id and product_id for warehouse mapping"""
     try:
         conn = get_database_connection()
         
-        # Build query
-        query = "SELECT * FROM [dbo].[sales]"
+        # Build query with JOINs to get natural keys (customer_id, product_id)
+        query = """
+        SELECT 
+            s.sale_key,
+            s.order_id,
+            s.date_key,
+            c.customer_id,
+            p.product_id,
+            s.quantity,
+            s.unit_price,
+            s.total_amount,
+            s.warehouse_key,
+            s.created_at
+        FROM [dbo].[sales] s
+        LEFT JOIN [dbo].[customer] c ON s.customer_key = c.customer_key
+        LEFT JOIN [dbo].[product] p ON s.product_key = p.product_key
+        """
+        
         if limit:
-            query += f" ORDER BY sale_key OFFSET 0 ROWS FETCH NEXT {limit} ROWS ONLY"
+            query += f" ORDER BY s.sale_key OFFSET 0 ROWS FETCH NEXT {limit} ROWS ONLY"
         
         # Execute query
         df = pd.read_sql(query, conn)

@@ -443,6 +443,12 @@ class ETLPipeline:
             load_to_sqlserver(transformed_df, "dim_product", self.config)
             
         elif table_name == "sales":
+            # Extract dates from raw source data BEFORE transformation
+            unique_dates = extract_dates_from_sales(df)
+            if unique_dates:
+                # Populate missing dates in dim_date before transformation/loading
+                populate_date_dimension(unique_dates, self.config)
+            
             # Need dimension keys for sales transformation
             dimension_keys = get_dimension_keys(self.config)
             transformed_df = transform_sales(df, dimension_keys)
@@ -520,6 +526,128 @@ def get_dimension_keys(config: dict):
         'customers': dict(zip(customers['customer_id'], customers['customer_key'])),
         'products': dict(zip(products['product_id'], products['product_key']))
     }
+
+
+def populate_date_dimension(date_keys: set, config: dict):
+    """
+    Populate dim_date table with required dates if they don't exist
+    
+    Args:
+        date_keys: Set of date keys in YYYYMMDD format that need to exist
+        config: Database configuration
+    """
+    try:
+        if not date_keys:
+            return
+        
+        engine = get_engine(config)
+        
+        # Get existing date keys
+        with engine.connect() as conn:
+            existing_dates = pd.read_sql("SELECT date_key FROM dw.dim_date", conn)
+            existing_keys = set(existing_dates['date_key'].values) if not existing_dates.empty else set()
+        
+        # Find missing dates
+        missing_keys = date_keys - existing_keys
+        
+        if not missing_keys:
+            logger.info(f"✅ All {len(date_keys)} required dates already exist in dim_date")
+            return
+        
+        logger.info(f"📅 Populating {len(missing_keys)} new dates in dim_date table")
+        
+        # Create date dimension rows
+        date_rows = []
+        for date_key in missing_keys:
+            try:
+                # Parse YYYYMMDD format
+                date_str = str(date_key)
+                year = int(date_str[0:4])
+                month = int(date_str[4:6])
+                day = int(date_str[6:8])
+                
+                full_date = pd.Timestamp(year=year, month=month, day=day)
+                
+                date_rows.append({
+                    'date_key': date_key,
+                    'full_date': full_date,
+                    'year': full_date.year,
+                    'quarter': (full_date.month - 1) // 3 + 1,
+                    'month': full_date.month,
+                    'day': full_date.day,
+                    'day_of_week': full_date.dayofweek + 1,  # 1=Monday, 7=Sunday
+                    'is_weekend': 1 if full_date.dayofweek >= 5 else 0
+                })
+            except Exception as e:
+                logger.warning(f"⚠️ Could not parse date key {date_key}: {e}")
+                continue
+        
+        if date_rows:
+            df = pd.DataFrame(date_rows)
+            load_to_sqlserver(df, "dim_date", config)
+            logger.info(f"✅ Successfully populated {len(date_rows)} dates")
+        
+    except Exception as e:
+        logger.error(f"❌ Error populating date dimension: {e}")
+        raise
+
+
+def extract_dates_from_sales(df: pd.DataFrame) -> set:
+    """
+    Extract unique dates from sales data (works with both CSV and API sources)
+    
+    Args:
+        df: Raw sales DataFrame from CSV or API
+        
+    Returns:
+        Set of date keys in YYYYMMDD format
+    """
+    try:
+        if df.empty:
+            return set()
+        
+        date_keys = set()
+        
+        # Check if date_key already exists (from API)
+        if "date_key" in df.columns:
+            # Already in YYYYMMDD format from API (could be string or int)
+            # Convert to string and strip whitespace
+            date_keys = set(df["date_key"].astype(str).str.strip().unique())
+            logger.info(f"📅 Extracted {len(date_keys)} unique date keys from 'date_key' column (API source)")
+            logger.info(f"   Date keys: {sorted(date_keys)}")
+        else:
+            # Look for date columns (from CSV or other sources)
+            date_column = None
+            possible_date_cols = ["order_date", "sale_date", "date", "transaction_date"]
+            
+            for col in possible_date_cols:
+                if col in df.columns:
+                    date_column = col
+                    break
+            
+            if date_column:
+                try:
+                    # Parse dates and convert to YYYYMMDD format
+                    dates = pd.to_datetime(df[date_column], errors='coerce')
+                    # Remove NaT values
+                    dates = dates.dropna()
+                    if not dates.empty:
+                        date_keys = set(dates.dt.strftime("%Y%m%d").unique())
+                        logger.info(f"📅 Extracted {len(date_keys)} unique dates from '{date_column}' column (CSV/database source)")
+                        logger.info(f"   Date keys: {sorted(date_keys)}")
+                    else:
+                        logger.warning(f"⚠️ No valid dates found in '{date_column}' column")
+                except Exception as e:
+                    logger.warning(f"⚠️ Could not parse dates from '{date_column}': {e}")
+            else:
+                logger.warning("⚠️ No date column found in sales data")
+                logger.warning(f"   Available columns: {list(df.columns)}")
+        
+        return date_keys
+        
+    except Exception as e:
+        logger.error(f"❌ Error extracting dates from sales: {e}")
+        return set()
 
 
 def transform_customers(df: pd.DataFrame) -> pd.DataFrame:
@@ -615,10 +743,12 @@ def transform_sales(df: pd.DataFrame, dimension_keys: dict) -> pd.DataFrame:
         
         # Handle date transformation with multiple possible formats
         if "date_key" in df.columns:
-            # Already formatted date key
-            out["date_key"] = df["date_key"].astype(str)
+            # Already formatted date key from API (e.g., "20251121" or 20251121)
+            # Convert to string and ensure proper format
+            out["date_key"] = df["date_key"].astype(str).str.strip()
+            logger.info(f"📅 Using 'date_key' column from API (already in YYYYMMDD format)")
         else:
-            # Look for various date column names
+            # Look for various date column names (CSV sources)
             date_column = None
             possible_date_cols = ["order_date", "sale_date", "date", "transaction_date"]
             for col in possible_date_cols:
@@ -628,23 +758,34 @@ def transform_sales(df: pd.DataFrame, dimension_keys: dict) -> pd.DataFrame:
             
             if date_column:
                 try:
-                    # Convert to YYYYMMDD format
+                    # Convert to YYYYMMDD format from date string
                     dates = pd.to_datetime(df[date_column])
                     out["date_key"] = dates.dt.strftime("%Y%m%d")
-                except:
-                    logger.warning(f"⚠️ Could not parse dates from {date_column}, using current date")
+                    logger.info(f"📅 Converted '{date_column}' column to date_key (YYYYMMDD format)")
+                except Exception as e:
+                    logger.warning(f"⚠️ Could not parse dates from {date_column}: {e}, using current date")
                     out["date_key"] = pd.Timestamp.now().strftime("%Y%m%d")
             else:
                 logger.warning("⚠️ No date column found, using current date")
                 out["date_key"] = pd.Timestamp.now().strftime("%Y%m%d")
         
-        # Handle customer keys - multiple mapping strategies
-        if "customer_key" in df.columns and "product_key" in df.columns:
-            # Direct keys from API data
+        # Handle customer and product keys - prefer natural keys for mapping
+        # Priority: customer_id/product_id (natural keys) > customer_key/product_key (surrogate keys)
+        
+        if "customer_id" in df.columns and "product_id" in df.columns:
+            # Map from natural IDs to warehouse surrogate keys (preferred method)
+            out["customer_key"] = df["customer_id"].map(dimension_keys.get('customers', {})).fillna(0).astype(int)
+            out["product_key"] = df["product_id"].map(dimension_keys.get('products', {})).fillna(0).astype(int)
+            logger.info("📌 Mapping customer_id and product_id to warehouse keys (natural key mapping)")
+            
+        elif "customer_key" in df.columns and "product_key" in df.columns:
+            # Direct keys - validate they exist in dimension tables
             out["customer_key"] = pd.to_numeric(df["customer_key"], errors='coerce').fillna(0).astype(int)
             out["product_key"] = pd.to_numeric(df["product_key"], errors='coerce').fillna(0).astype(int)
+            logger.warning("⚠️ Using customer_key and product_key directly (may cause FK errors if not from same warehouse)")
+            
         else:
-            # Map from IDs to keys using dimension lookup
+            # Fallback: try to map whatever we have
             if "customer_id" in df.columns:
                 out["customer_key"] = df["customer_id"].map(dimension_keys.get('customers', {})).fillna(0).astype(int)
             else:
@@ -692,7 +833,8 @@ def transform_sales(df: pd.DataFrame, dimension_keys: dict) -> pd.DataFrame:
         else:
             out["warehouse_key"] = 1
         
-        # Data quality validation
+        # Data quality validation and filtering
+        original_count = len(out)
         unmapped_customers = len(out[out['customer_key'] == 0])
         unmapped_products = len(out[out['product_key'] == 0])
         
@@ -701,7 +843,39 @@ def transform_sales(df: pd.DataFrame, dimension_keys: dict) -> pd.DataFrame:
         if unmapped_products > 0:
             logger.warning(f"⚠️ {unmapped_products} sales records have unmapped products (product_key = 0)")
         
-        logger.info(f"✅ Transformed {len(out)} sales records")
+        # Validate foreign keys against dimension tables
+        # Get valid dimension keys
+        valid_customer_keys = set(dimension_keys.get('customers', {}).values()) if dimension_keys.get('customers') else set()
+        valid_product_keys = set(dimension_keys.get('products', {}).values()) if dimension_keys.get('products') else set()
+        
+        # If we have direct keys from API, validate them
+        if "customer_key" in df.columns and "product_key" in df.columns:
+            # Check for invalid customer keys
+            invalid_customers = out[~out['customer_key'].isin(valid_customer_keys) & (out['customer_key'] != 0)]
+            if len(invalid_customers) > 0:
+                invalid_keys = invalid_customers['customer_key'].unique()
+                logger.error(f"❌ Found {len(invalid_customers)} sales with invalid customer_keys: {list(invalid_keys)[:10]}")
+                logger.error(f"   Valid customer keys in warehouse: {sorted(valid_customer_keys)[:20]}")
+                logger.error(f"   Filtering out records with invalid customer keys...")
+                out = out[out['customer_key'].isin(valid_customer_keys) | (out['customer_key'] == 0)]
+            
+            # Check for invalid product keys
+            invalid_products = out[~out['product_key'].isin(valid_product_keys) & (out['product_key'] != 0)]
+            if len(invalid_products) > 0:
+                invalid_keys = invalid_products['product_key'].unique()
+                logger.error(f"❌ Found {len(invalid_products)} sales with invalid product_keys: {list(invalid_keys)[:10]}")
+                logger.error(f"   Valid product keys in warehouse: {sorted(valid_product_keys)[:20]}")
+                logger.error(f"   Filtering out records with invalid product keys...")
+                out = out[out['product_key'].isin(valid_product_keys) | (out['product_key'] == 0)]
+        
+        # Remove records with 0 keys (unmapped)
+        out = out[(out['customer_key'] != 0) & (out['product_key'] != 0)]
+        
+        filtered_count = original_count - len(out)
+        if filtered_count > 0:
+            logger.warning(f"⚠️ Filtered out {filtered_count} sales records with invalid or missing dimension keys")
+        
+        logger.info(f"✅ Transformed {len(out)} valid sales records (from {original_count} total)")
         return out
         
     except Exception as e:
