@@ -13,7 +13,23 @@
     "query": {
       "queryState": {
         "Category": {
-          "projections": []
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dw dim_customer"
+                    }
+                  },
+                  "Property": "industry"
+                }
+              },
+              "queryRef": "dw dim_customer.industry",
+              "nativeQueryRef": "industry",
+              "active": true
+            }
+          ]
         },
         "Y": {
           "projections": [
